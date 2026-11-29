@@ -805,6 +805,38 @@ function delete_product(int $id): string
     }
 }
 
+function delete_products_bulk(array $ids): array
+{
+    $cleanIds = array_values(array_unique(array_filter(array_map('intval', $ids), static fn ($id) => $id > 0)));
+    if (empty($cleanIds)) {
+        throw new RuntimeException('يرجى تحديد منتج واحد على الأقل للحذف.');
+    }
+
+    $permanentlyDeleted = 0;
+    $deactivated = 0;
+    $failed = 0;
+
+    foreach ($cleanIds as $id) {
+        try {
+            $res = delete_product($id);
+            if ($res === 'permanently_deleted') {
+                $permanentlyDeleted++;
+            } else {
+                $deactivated++;
+            }
+        } catch (Throwable $e) {
+            $failed++;
+        }
+    }
+
+    return [
+        'permanently_deleted' => $permanentlyDeleted,
+        'deactivated'         => $deactivated,
+        'failed'              => $failed,
+        'total'               => $permanentlyDeleted + $deactivated,
+    ];
+}
+
 function generate_ean13(): string
 {
     $base = '622' . str_pad((string) random_int(0, 999999999), 9, '0', STR_PAD_LEFT);

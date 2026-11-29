@@ -897,6 +897,27 @@ function handle_post(string $route, array $user): void
     }
 
     if ($route === 'products' && has_permission('products_view')) {
+        if (post_string('action') === 'bulk_delete') {
+            if (!has_permission('products_delete')) {
+                throw new RuntimeException('غير مصرح لك بحذف المنتجات.');
+            }
+            $ids = is_array($_POST['ids'] ?? null) ? $_POST['ids'] : [];
+            $summary = delete_products_bulk($ids);
+            $parts = [];
+            if ($summary['permanently_deleted'] > 0) {
+                $parts[] = "تم حذف {$summary['permanently_deleted']} منتج نهائياً";
+            }
+            if ($summary['deactivated'] > 0) {
+                $parts[] = "وتعطيل وإخفاء {$summary['deactivated']} منتج مرتبط بفواتير أو حركات مخزن";
+            }
+            if (!empty($parts)) {
+                flash(implode(' ', $parts) . '.');
+            } else {
+                flash('لم يتم حذف أي منتج.', 'danger');
+            }
+            $returnQuery = trim((string) post_string('return_query'));
+            redirect($returnQuery !== '' ? 'products&' . $returnQuery : 'products');
+        }
         if (post_string('action') === 'delete') {
             if (!has_permission('products_delete')) {
                 throw new RuntimeException('غير مصرح لك بحذف المنتجات.');

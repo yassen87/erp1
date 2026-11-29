@@ -12,6 +12,8 @@ $products = product_rows($filters);
 $typeLabels = product_type_labels();
 $familyLabels = perfume_family_labels();
 $qualityLabels = quality_grade_labels();
+$canDelete = has_permission('products_delete');
+$returnQuery = http_build_query(array_filter($filters, static fn ($v) => $v !== ''));
 ?>
 <section class="page-head">
     <div>
@@ -35,15 +37,75 @@ $qualityLabels = quality_grade_labels();
     <div style="display:flex; gap:8px; align-items:end;"><button class="btn primary">تصفية</button><a class="btn" href="index.php?r=products">إعادة ضبط</a></div>
 </form>
 
+<style>
+.product-row-selected {
+    background: rgba(239, 68, 68, 0.08) !important;
+}
+.products-bulk-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    border-radius: 10px;
+    background: var(--surface-soft, rgba(255,255,255,0.03));
+    border: 1px solid var(--line);
+}
+</style>
+
 <div class="panel product-list-panel">
+    <?php if ($canDelete && $products): ?>
+        <form id="bulk-delete-products-form" method="post" action="index.php?r=products" style="display: none;">
+            <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+            <input type="hidden" name="action" value="bulk_delete">
+            <input type="hidden" name="return_query" value="<?= e($returnQuery) ?>">
+            <div id="bulk-delete-ids-container"></div>
+        </form>
+        <div class="products-bulk-bar" id="products-bulk-bar">
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <span class="badge" id="selected-products-count">المحدد: 0 من <?= count($products) ?></span>
+                <button type="button" class="btn small" id="toggle-all-products-btn" onclick="toggleSelectAllProductsBtn()">تحديد الكل</button>
+                <span class="muted" style="font-size: 12px;">يمكنك استخدام Shift لتحديد مجموعة متتالية</span>
+            </div>
+            <button type="button" class="btn small danger" id="bulk-delete-submit-btn" onclick="submitBulkDeleteProducts()" disabled>
+                🗑️ حذف المحدد (0)
+            </button>
+        </div>
+    <?php endif; ?>
+
     <table>
-        <thead><tr><th>المنتج</th><th>النوع</th><th>الوحدة</th><th>العائلة</th><th>الكوتة</th><th>الحجم</th><th>السعر</th><th>حد المخزون</th><th>الباركود</th><th>إجراءات</th></tr></thead>
+        <thead>
+            <tr>
+                <?php if ($canDelete): ?>
+                    <th style="width: 38px; text-align: center;">
+                        <input type="checkbox" id="select-all-products" title="تحديد / إلغاء تحديد الكل" style="width: 17px; height: 17px; cursor: pointer;">
+                    </th>
+                <?php endif; ?>
+                <th>المنتج</th>
+                <th>النوع</th>
+                <th>الوحدة</th>
+                <th>العائلة</th>
+                <th>الكوتة</th>
+                <th>الحجم</th>
+                <th>السعر</th>
+                <th>حد المخزون</th>
+                <th>الباركود</th>
+                <th>إجراءات</th>
+            </tr>
+        </thead>
         <tbody>
         <?php if (!$products): ?>
-            <tr><td colspan="10" class="muted" style="text-align:center; padding:20px;">لا توجد منتجات مطابقة للفلاتر.</td></tr>
+            <tr><td colspan="<?= $canDelete ? 11 : 10 ?>" class="muted" style="text-align:center; padding:20px;">لا توجد منتجات مطابقة للفلاتر.</td></tr>
         <?php else: ?>
             <?php foreach ($products as $p): ?>
                 <tr>
+                    <?php if ($canDelete): ?>
+                        <td style="text-align: center;">
+                            <input type="checkbox" class="product-select-cb" value="<?= (int)$p['id'] ?>" style="width: 17px; height: 17px; cursor: pointer;">
+                        </td>
+                    <?php endif; ?>
                     <td><strong><?= e($p['name']) ?></strong></td>
                     <td><span class="badge"><?= e(product_type_label($p['type'])) ?></span></td>
                     <td><?= e(product_unit_label($p['unit'])) ?></td>
@@ -55,7 +117,7 @@ $qualityLabels = quality_grade_labels();
                     <td><code><?= e($p['barcode'] ?: '-') ?></code></td>
                     <td class="actions">
                         <?php if (has_permission('products_edit')): ?><a class="btn small" href="index.php?r=product_edit&id=<?= e($p['id']) ?>">تعديل</a><?php endif; ?>
-                        <?php if (has_permission('products_delete')): ?><form method="post" class="inline" onsubmit="return confirm('هل أنت متأكد من حذف هذا المنتج؟')"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= e($p['id']) ?>"><button class="btn small danger">حذف</button></form><?php endif; ?>
+                        <?php if ($canDelete): ?><form method="post" class="inline" onsubmit="return confirm('هل أنت متأكد من حذف هذا المنتج؟')"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= e($p['id']) ?>"><button class="btn small danger">حذف</button></form><?php endif; ?>
                         <a class="btn small primary" href="index.php?r=print_barcode&id=<?= e($p['id']) ?>">طباعة</a>
                     </td>
                 </tr>
@@ -64,3 +126,101 @@ $qualityLabels = quality_grade_labels();
         </tbody>
     </table>
 </div>
+
+<?php if ($canDelete && $products): ?>
+<script>
+(function () {
+    const selectAllCb = document.getElementById('select-all-products');
+    const toggleBtn = document.getElementById('toggle-all-products-btn');
+    const countBadge = document.getElementById('selected-products-count');
+    const deleteBtn = document.getElementById('bulk-delete-submit-btn');
+    const totalCount = <?= count($products) ?>;
+    let lastCheckedIndex = null;
+
+    function getCheckboxes() {
+        return Array.from(document.querySelectorAll('.product-select-cb'));
+    }
+
+    function updateBulkSelectionUI() {
+        const cbs = getCheckboxes();
+        const checked = cbs.filter(cb => cb.checked);
+        const count = checked.length;
+
+        cbs.forEach(cb => {
+            const tr = cb.closest('tr');
+            if (tr) tr.classList.toggle('product-row-selected', cb.checked);
+        });
+
+        if (selectAllCb) {
+            selectAllCb.checked = count > 0 && count === cbs.length;
+            selectAllCb.indeterminate = count > 0 && count < cbs.length;
+        }
+        if (toggleBtn) {
+            toggleBtn.textContent = (count > 0 && count === cbs.length) ? 'إلغاء تحديد الكل' : 'تحديد الكل';
+        }
+        if (countBadge) {
+            countBadge.textContent = 'المحدد: ' + count + ' من ' + totalCount;
+        }
+        if (deleteBtn) {
+            deleteBtn.disabled = count === 0;
+            deleteBtn.textContent = '🗑️ حذف المحدد (' + count + ')';
+        }
+    }
+
+    if (selectAllCb) {
+        selectAllCb.addEventListener('change', function () {
+            const checked = selectAllCb.checked;
+            getCheckboxes().forEach(cb => { cb.checked = checked; });
+            updateBulkSelectionUI();
+        });
+    }
+
+    getCheckboxes().forEach((cb, index) => {
+        cb.addEventListener('click', function (e) {
+            if (e.shiftKey && lastCheckedIndex !== null) {
+                const cbs = getCheckboxes();
+                const start = Math.min(lastCheckedIndex, index);
+                const end = Math.max(lastCheckedIndex, index);
+                for (let i = start; i <= end; i++) {
+                    cbs[i].checked = cb.checked;
+                }
+            }
+            lastCheckedIndex = index;
+            updateBulkSelectionUI();
+        });
+    });
+
+    window.toggleSelectAllProductsBtn = function () {
+        const cbs = getCheckboxes();
+        const allChecked = cbs.length > 0 && cbs.every(cb => cb.checked);
+        cbs.forEach(cb => { cb.checked = !allChecked; });
+        updateBulkSelectionUI();
+    };
+
+    window.submitBulkDeleteProducts = function () {
+        const checked = getCheckboxes().filter(cb => cb.checked);
+        if (checked.length === 0) {
+            alert('يرجى تحديد منتج واحد على الأقل للحذف.');
+            return;
+        }
+        if (!confirm('هل أنت متأكد من حذف ' + checked.length + ' منتج محدد؟\nملاحظة: المنتجات المرتبطة بفواتير أو حركات مخزن سيتم تعطيلها وإخفاؤها تلقائياً.')) {
+            return;
+        }
+        const container = document.getElementById('bulk-delete-ids-container');
+        const form = document.getElementById('bulk-delete-products-form');
+        if (!container || !form) return;
+        container.innerHTML = '';
+        checked.forEach(cb => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'ids[]';
+            input.value = cb.value;
+            container.appendChild(input);
+        });
+        form.submit();
+    };
+
+    updateBulkSelectionUI();
+})();
+</script>
+<?php endif; ?>
