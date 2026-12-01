@@ -1425,15 +1425,34 @@ function handle_post(string $route, array $user): void
         }
     }
 
-    if ($route === 'invoices' && has_permission('invoices_notes')) {
+    if ($route === 'invoices' && (has_permission('invoices_notes') || has_permission('manager'))) {
+        $rawReturn = trim((string) post_string('return_query'));
+        $allowedParams = [];
+        if ($rawReturn !== '') {
+            parse_str($rawReturn, $parsedReturn);
+            foreach (['q', 'location_id', 'user_id', 'customer_id', 'payment_method', 'start_date', 'end_date'] as $key) {
+                if (array_key_exists($key, $parsedReturn) && !is_array($parsedReturn[$key])) {
+                    $val = trim((string) $parsedReturn[$key]);
+                    if ($val !== '' || $key === 'start_date' || $key === 'end_date') {
+                        $allowedParams[$key] = $val;
+                    }
+                }
+            }
+        }
+        $cleanQuery = http_build_query($allowedParams);
+        $redirectRoute = $cleanQuery !== '' ? 'invoices&' . $cleanQuery : 'invoices';
+
         if (post_string('action') === 'update_notes') {
+            if (!has_permission('invoices_notes')) {
+                throw new RuntimeException('غير مصرح لك بتعديل ملاحظات الفواتير.');
+            }
             $invoiceId = (int) post_string('invoice_id');
             $notes = post_string('notes');
             $db = pdo();
             $stmt = $db->prepare('UPDATE invoices SET notes = ? WHERE id = ?');
             $stmt->execute([$notes, $invoiceId]);
             flash('تم تحديث ملاحظات الفاتورة.');
-            redirect('invoices');
+            redirect($redirectRoute);
         }
         if (post_string('action') === 'delete_invoice') {
             if (!has_permission('manager')) {
@@ -1442,7 +1461,22 @@ function handle_post(string $route, array $user): void
             $invoiceId = (int) post_string('invoice_id');
             delete_invoice_with_restore($invoiceId, (int) $user['id']);
             flash('تم حذف الفاتورة وإرجاع المخزون بنجاح.');
-            redirect('invoices');
+            redirect($redirectRoute);
+        }
+        if (post_string('action') === 'bulk_delete_invoices') {
+            if (!has_permission('manager')) {
+                throw new RuntimeException('حذف الفواتير متاح للمديرين فقط.');
+            }
+            $ids = is_array($_POST['ids'] ?? null) ? $_POST['ids'] : [];
+            $summary = delete_invoices_bulk($ids, (int) $user['id']);
+            if ($summary['deleted'] > 0 && $summary['failed'] === 0) {
+                flash("تم حذف {$summary['deleted']} فاتورة وإرجاع المخزون بنجاح.");
+            } elseif ($summary['deleted'] > 0 && $summary['failed'] > 0) {
+                flash("تم حذف {$summary['deleted']} فاتورة وإرجاع المخزون، وتعذر حذف {$summary['failed']} فاتورة.");
+            } else {
+                flash('تعذر حذف الفواتير المحددة' . (!empty($summary['errors']) ? ': ' . $summary['errors'][0] : '.'), 'danger');
+            }
+            redirect($redirectRoute);
         }
     }
 

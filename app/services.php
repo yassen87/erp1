@@ -2907,6 +2907,36 @@ function delete_invoice_with_restore(int $invoiceId, int $userId): void
     }
 }
 
+function delete_invoices_bulk(array $ids, int $userId): array
+{
+    $cleanIds = array_values(array_unique(array_filter(array_map('intval', $ids), static fn ($id) => $id > 0)));
+    if (empty($cleanIds)) {
+        throw new RuntimeException('يرجى تحديد فاتورة واحدة على الأقل للحذف.');
+    }
+
+    $deleted = 0;
+    $failed = 0;
+    $errors = [];
+
+    foreach ($cleanIds as $id) {
+        try {
+            delete_invoice_with_restore($id, $userId);
+            $deleted++;
+        } catch (Throwable $e) {
+            $failed++;
+            if (count($errors) < 5) {
+                $errors[] = '#' . $id . ': ' . $e->getMessage();
+            }
+        }
+    }
+
+    return [
+        'deleted' => $deleted,
+        'failed'  => $failed,
+        'errors'  => $errors,
+    ];
+}
+
 function create_transfer(array $data, int $userId): void
 {
     $db = pdo();
