@@ -5,14 +5,13 @@ declare(strict_types=1);
 require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/services.php';
-require_once __DIR__ . '/sync.php';
-require_once __DIR__ . '/monthly_report_export.php';
 require_once __DIR__ . '/navigation.php';
 
 function handle_ajax_requests(string $route): void
 {
     // ===== CORS for Desktop POS Sync APIs =====
     if (in_array($route, ['api_sync_ping', 'api_sync_login', 'api_sync_pull', 'api_sync_push'], true)) {
+        require_once __DIR__ . '/sync.php';
         header('Access-Control-Allow-Origin: *');
         header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
         header('Access-Control-Allow-Headers: Content-Type, Accept, X-Sync-Token');
@@ -89,6 +88,7 @@ function handle_ajax_requests(string $route): void
             exit;
         }
 
+        if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
         $locationId = (int)($_GET['location_id'] ?? $_POST['location_id'] ?? ($user['location_id'] ?? 0));
         if ($locationId <= 0) {
             $locations = sale_locations();
@@ -170,6 +170,7 @@ function handle_ajax_requests(string $route): void
             exit;
         }
         
+        if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
         $allProducts = all_products_with_stock($locationId, null, true);
         // Filter: show only products with type != recipe
         $products = array_filter($allProducts, fn($p) => $p['type'] !== 'recipe');
@@ -206,6 +207,7 @@ function handle_ajax_requests(string $route): void
             exit;
         }
 
+        if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
         $invoices = customer_recent_invoices_for_pos($customerId > 0 ? $customerId : null, $locationId > 0 ? $locationId : null, 25, $search !== '' ? $search : null);
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode([
@@ -290,9 +292,12 @@ function handle_ajax_requests(string $route): void
             $loc = isset($user['location_id']) ? $user['location_id'] : 0;
             $locationId = (int)($_GET['location_id'] ?? $loc);
             
+            if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
             $formulas = get_off_order_formulas($locationId);
+            $formulaIds = array_map(static fn($row) => (int)$row['id'], $formulas);
+            $compMap = invoice_components_by_lines($formulaIds);
             foreach ($formulas as &$f) {
-                $f['components'] = get_invoice_line_components((int)$f['id']);
+                $f['components'] = $compMap[(int)$f['id']] ?? [];
             }
             unset($f);
             
@@ -645,11 +650,14 @@ function handle_ajax_requests(string $route): void
             exit;
         }
 
+        if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
         $allProducts = all_products_with_stock($locationId, null, false);
         $products = array_values(array_filter($allProducts, fn($p) => $p['type'] !== 'recipe'));
         $recipes = saved_recipes();
+        $recipeIds = array_map(static fn($row) => (int)$row['id'], $recipes);
+        $recipeCompMap = recipe_components_map($recipeIds);
         foreach ($recipes as &$r) {
-            $r['components'] = recipe_components_for((int)$r['id']);
+            $r['components'] = $recipeCompMap[(int)$r['id']] ?? [];
         }
         unset($r);
 
@@ -730,6 +738,7 @@ function handle_ajax_requests(string $route): void
             exit;
         }
         
+        if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
         // Find product by barcode
         $db = pdo();
         $stmt = $db->prepare('SELECT * FROM products WHERE barcode = ? OR sku = ? LIMIT 1');
@@ -796,6 +805,7 @@ function handle_ajax_requests(string $route): void
             exit;
         }
         
+        if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
         $db = pdo();
         $stmt = $db->prepare('SELECT quantity FROM inventory_balances WHERE product_id = ? AND location_id = ?');
         $stmt->execute([$productId, $locationId]);
@@ -815,6 +825,7 @@ function handle_ajax_requests(string $route): void
             echo json_encode(['results' => []]);
             exit;
         }
+        if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
         $typeLabels = product_type_labels();
         $stmt = pdo()->prepare(
             "SELECT DISTINCT p.name, p.type FROM products p
@@ -838,7 +849,9 @@ function handle_download(string $route): void
     if ($route === 'reports' && !empty($_GET['export'])) {
         require_login();
         $exportType = (string) $_GET['export'];
+        if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
         if (in_array($exportType, ['monthly_excel', 'monthly_pdf'], true)) {
+            require_once __DIR__ . '/monthly_report_export.php';
             $canAnyReport = has_permission('reports_sales_by_location')
                 || has_permission('reports_sales_by_payment')
                 || has_permission('reports_sales_by_user')
@@ -883,6 +896,7 @@ function handle_download(string $route): void
         http_response_code(404);
         exit('الملف غير موجود');
     }
+    if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
     header('Content-Type: application/sql');
     header('Content-Disposition: attachment; filename="' . basename($file) . '"');
     header('Content-Length: ' . filesize($file));
@@ -1362,10 +1376,11 @@ function handle_post(string $route, array $user): void
 
     if ($route === 'pos' && has_permission('pos')) {
         $invoiceId = create_invoice($_POST, $user);
-        // إرسال الفاتورة تلقائياً للعميل عبر الواتساب
-        try {
-            send_invoice_whatsapp($invoiceId);
-        } catch (Throwable $waErr) {}
+        // إرسال الفاتورة في الخلفية بعد الرد حتى لا ينتظر الكاشير
+        register_shutdown_function(static function () use ($invoiceId): void {
+            if (function_exists('fastcgi_finish_request')) { @fastcgi_finish_request(); }
+            try { send_invoice_whatsapp($invoiceId); } catch (Throwable $waErr) {}
+        });
         // جدولة رسالة استبيان رضا العميل بعد وقت محدد
         try {
             schedule_invoice_satisfaction_survey($invoiceId);
@@ -1381,9 +1396,10 @@ function handle_post(string $route, array $user): void
         $customerId = !empty($_POST['customer_id']) ? (int)$_POST['customer_id'] : null;
         save_invoice_shipping($invoiceId, $_POST, $customerId);
 
-        try {
-            send_invoice_whatsapp($invoiceId);
-        } catch (Throwable $waErr) {}
+        register_shutdown_function(static function () use ($invoiceId): void {
+            if (function_exists('fastcgi_finish_request')) { @fastcgi_finish_request(); }
+            try { send_invoice_whatsapp($invoiceId); } catch (Throwable $waErr) {}
+        });
         try {
             schedule_invoice_satisfaction_survey($invoiceId);
         } catch (Throwable $surveyErr) {}

@@ -15,8 +15,8 @@ $tiers = target_commission_tiers(false);
 $tierRows = $tiers;
 $tierRows[] = ['min_sales' => '', 'max_sales' => '', 'commission_amount' => '', 'is_active' => 1];
 $tierRows[] = ['min_sales' => '', 'max_sales' => '', 'commission_amount' => '', 'is_active' => 1];
-$branchRows = target_branch_summary_rows($selectedDate, $selectedLocation);
 $employeeRows = target_employee_commission_rows($selectedDate, $selectedLocation);
+$branchRows = target_branch_summary_rows($selectedDate, $selectedLocation, $employeeRows);
 
 function target_minutes_label(int $minutes): string
 {

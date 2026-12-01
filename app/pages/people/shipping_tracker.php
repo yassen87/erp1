@@ -29,12 +29,12 @@ $counts = [
     'returned'  => 0,
     'cancelled' => 0,
 ];
-$allOrdersForCounts = all_shipping_orders([], 1000);
-foreach ($allOrdersForCounts as $o) {
-    $counts['total']++;
-    $st = $o['shipping_status'] ?? 'preparing';
+foreach (pdo()->query("SELECT s.shipping_status, COUNT(*) AS cnt FROM invoice_shipping s JOIN invoices i ON i.id = s.invoice_id GROUP BY s.shipping_status")->fetchAll() as $cRow) {
+    $cnt = (int) ($cRow['cnt'] ?? 0);
+    $st = $cRow['shipping_status'] ?? 'preparing';
+    $counts['total'] += $cnt;
     if (isset($counts[$st])) {
-        $counts[$st]++;
+        $counts[$st] += $cnt;
     }
 }
 ?>

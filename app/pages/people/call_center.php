@@ -927,10 +927,25 @@ function renderCallCenterAlarmsPanel() {
     listEl.innerHTML = html;
 }
 
-window.addEventListener('erp-call-alarms-updated', renderCallCenterAlarmsPanel);
+let ccAlarmsTicker = null;
+function syncCallCenterAlarmsTicker() {
+    const hasAlarms = !!(window.ERPCallAlarms && window.ERPCallAlarms.getAll().length > 0);
+    if (hasAlarms && !ccAlarmsTicker) {
+        ccAlarmsTicker = setInterval(function () {
+            if (!document.hidden) renderCallCenterAlarmsPanel();
+        }, 1000);
+    } else if (!hasAlarms && ccAlarmsTicker) {
+        clearInterval(ccAlarmsTicker);
+        ccAlarmsTicker = null;
+    }
+}
+window.addEventListener('erp-call-alarms-updated', function () {
+    renderCallCenterAlarmsPanel();
+    syncCallCenterAlarmsTicker();
+});
 document.addEventListener('DOMContentLoaded', function () {
     renderCallCenterAlarmsPanel();
-    setInterval(renderCallCenterAlarmsPanel, 1000);
+    syncCallCenterAlarmsTicker();
 });
 
 // Dialpad Operations

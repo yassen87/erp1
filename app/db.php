@@ -1,6 +1,25 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../config.php';
+
+const SCHEMA_MIGRATION_VERSION = '2026_12_01_v2';
+
+function schema_stamp_path(): string
+{
+    return dirname(__DIR__) . '/storage/schema_updates.cache';
+}
+
+function is_schema_current(): bool
+{
+    static $current = null;
+    if ($current !== null) {
+        return $current;
+    }
+    $path = schema_stamp_path();
+    $current = is_file($path) && trim((string) @file_get_contents($path)) === SCHEMA_MIGRATION_VERSION;
+    return $current;
+}
+
 function pdo(bool $withDatabase = true): PDO
 {
     static $db = null;
@@ -17,18 +36,19 @@ function pdo(bool $withDatabase = true): PDO
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,
     ]);
-    $pdo->exec("SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci");
     if ($withDatabase) {
-        // ضبط المنطقة الزمنية ديناميكياً لتطابق توقيت مصر (القاهرة): شتاءً (+02:00) وصيفاً (+03:00) تلقائياً
+        // ضبط الترميز والمنطقة الزمنية في طلب واحد لتقليل roundtrips
         $cairoTz = new DateTimeZone('Africa/Cairo');
         $cairoOffset = (new DateTime('now', $cairoTz))->format('P');
-        $pdo->exec("SET time_zone = '{$cairoOffset}'");
+        $pdo->exec("SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci, time_zone = '{$cairoOffset}'");
         $db = $pdo;
     } else {
+        $pdo->exec("SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci");
         $server = $pdo;
     }
     return $pdo;
 }
+
 function database_exists(): bool
 {
     try {
@@ -38,10 +58,15 @@ function database_exists(): bool
         return false;
     }
 }
-function ensure_schema_updates(): void
+
+function ensure_schema_updates(bool $force = false): void
 {
     static $done = false;
-    if ($done) {
+    if ($done && !$force) {
+        return;
+    }
+    if (!$force && is_schema_current()) {
+        $done = true;
         return;
     }
     $done = true;
@@ -69,6 +94,7 @@ function ensure_schema_updates(): void
         "ALTER TABLE inventory_transfers ADD COLUMN receiver_name VARCHAR(120) NULL",
         "ALTER TABLE inventory_transfers ADD COLUMN transfer_date DATE NOT NULL",
         "ALTER TABLE inventory_movements MODIFY COLUMN movement_type VARCHAR(50) NOT NULL DEFAULT 'manual_adjustment'",
+        "ALTER TABLE expenses ADD COLUMN payment_method ENUM('cash','instapay','vodafone_cash','bank_transfer') NOT NULL DEFAULT 'cash'",
         "CREATE TABLE IF NOT EXISTS wasted_products (id INT AUTO_INCREMENT PRIMARY KEY, location_id INT NOT NULL, product_id INT NOT NULL, quantity DECIMAL(14,3) NOT NULL, reason VARCHAR(255) NULL, created_by INT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT fk_waste_location FOREIGN KEY (location_id) REFERENCES locations(id), CONSTRAINT fk_waste_product FOREIGN KEY (product_id) REFERENCES products(id), CONSTRAINT fk_waste_user FOREIGN KEY (created_by) REFERENCES users(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         "CREATE TABLE IF NOT EXISTS branch_cash_transfers (id INT AUTO_INCREMENT PRIMARY KEY, transfer_number VARCHAR(60) NOT NULL UNIQUE, location_id INT NOT NULL, method ENUM('cash','instapay','vodafone_cash') NOT NULL DEFAULT 'cash', amount DECIMAL(12,2) NOT NULL, transfer_date DATE NOT NULL, status ENUM('pending','received','cancelled') NOT NULL DEFAULT 'pending', notes TEXT NULL, created_by INT NOT NULL, received_by INT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, received_at DATETIME NULL, CONSTRAINT fk_cash_transfer_location FOREIGN KEY (location_id) REFERENCES locations(id), CONSTRAINT fk_cash_transfer_creator FOREIGN KEY (created_by) REFERENCES users(id), CONSTRAINT fk_cash_transfer_receiver FOREIGN KEY (received_by) REFERENCES users(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         "CREATE TABLE IF NOT EXISTS manager_collections (id INT AUTO_INCREMENT PRIMARY KEY, collection_number VARCHAR(60) NOT NULL UNIQUE, location_id INT NOT NULL, method ENUM('cash','instapay','vodafone_cash') NOT NULL, source_type ENUM('auto_payment','branch_transfer') NOT NULL DEFAULT 'auto_payment', source_id BIGINT NULL, amount DECIMAL(12,2) NOT NULL, collection_date DATE NOT NULL, status ENUM('pending','received','cancelled') NOT NULL DEFAULT 'pending', notes TEXT NULL, created_by INT NULL, received_by INT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, received_at DATETIME NULL, UNIQUE KEY uq_manager_collection_source (source_type, source_id, method), INDEX idx_manager_collections_location (location_id), INDEX idx_manager_collections_date (collection_date), INDEX idx_manager_collections_status (status), CONSTRAINT fk_manager_collection_location FOREIGN KEY (location_id) REFERENCES locations(id), CONSTRAINT fk_manager_collection_creator FOREIGN KEY (created_by) REFERENCES users(id), CONSTRAINT fk_manager_collection_receiver FOREIGN KEY (received_by) REFERENCES users(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
@@ -96,7 +122,6 @@ function ensure_schema_updates(): void
         "ALTER TABLE users ADD COLUMN phone VARCHAR(30) NULL",
         "UPDATE locations SET type = 'branch', is_active = 1 WHERE id = 2 OR name LIKE '%خنان%'",
         "ALTER TABLE inventory_transfer_items ADD COLUMN notes VARCHAR(255) NULL",
-        "ALTER TABLE inventory_movements MODIFY COLUMN movement_type VARCHAR(50) NOT NULL DEFAULT 'manual_adjustment'",
         "ALTER TABLE inventory_balances MODIFY COLUMN quantity DECIMAL(18,6) NOT NULL DEFAULT 0",
         "ALTER TABLE inventory_movements MODIFY COLUMN quantity_delta DECIMAL(18,6) NOT NULL",
         "ALTER TABLE inventory_transfer_items MODIFY COLUMN quantity DECIMAL(18,6) NOT NULL",
@@ -105,20 +130,18 @@ function ensure_schema_updates(): void
         "ALTER TABLE customers ADD COLUMN governorate VARCHAR(100) NULL",
         "ALTER TABLE customers ADD COLUMN city VARCHAR(100) NULL",
         "ALTER TABLE customers ADD COLUMN address TEXT NULL",
+        "CREATE TABLE IF NOT EXISTS invoice_shipping (id INT AUTO_INCREMENT PRIMARY KEY, invoice_id INT NOT NULL UNIQUE, recipient_name VARCHAR(160) NOT NULL, phone VARCHAR(40) NOT NULL, phone2 VARCHAR(40) NULL, governorate VARCHAR(100) NOT NULL, city VARCHAR(100) NOT NULL, street_address TEXT NOT NULL, shipping_cost DECIMAL(12,2) NOT NULL DEFAULT 0.00, cod_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00, shipping_status ENUM('preparing', 'shipped', 'delivered', 'returned', 'cancelled') NOT NULL DEFAULT 'preparing', shipping_notes TEXT NULL, tracking_number VARCHAR(100) NULL, shipping_company VARCHAR(100) NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, INDEX idx_shipping_status (shipping_status), INDEX idx_shipping_phone (phone), CONSTRAINT fk_shipping_invoice FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         "ALTER TABLE supplier_invoices ADD COLUMN invoice_image VARCHAR(255) NULL",
-        "CREATE TABLE IF NOT EXISTS invoice_shipping (id INT AUTO_INCREMENT PRIMARY KEY, invoice_id INT NOT NULL UNIQUE, recipient_name VARCHAR(160) NOT NULL, phone VARCHAR(40) NOT NULL, phone2 VARCHAR(40) NULL, governorate VARCHAR(100) NOT NULL, city VARCHAR(100) NOT NULL, street_address TEXT NOT NULL, shipping_cost DECIMAL(12,2) NOT NULL DEFAULT 0.00, cod_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00, shipping_status ENUM('preparing', 'shipped', 'delivered', 'returned', 'cancelled') NOT NULL DEFAULT 'preparing', shipping_notes TEXT NULL, tracking_number VARCHAR(100) NULL, shipping_company VARCHAR(100) NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, INDEX idx_shipping_status (shipping_status), INDEX idx_shipping_phone (phone), INDEX idx_shipping_invoice (invoice_id), CONSTRAINT fk_shipping_invoice FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS offline_sync_invoices (id INT AUTO_INCREMENT PRIMARY KEY, offline_uuid VARCHAR(64) UNIQUE NOT NULL, invoice_id INT NOT NULL, location_id INT NOT NULL, synced_at DATETIME DEFAULT CURRENT_TIMESTAMP, offline_created_at DATETIME NULL, raw_payload LONGTEXT NULL, INDEX idx_invoice_id (invoice_id), INDEX idx_location_id (location_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ];
     // Migration: branch_targets from target_month to target_date
     try {
         $stmt = $db->query("SHOW COLUMNS FROM branch_targets LIKE 'target_month'");
         if ($stmt->fetch()) {
             $db->exec("ALTER TABLE branch_targets CHANGE COLUMN target_month target_date DATE NOT NULL");
-            // Drop old index (try multiple syntaxes for compatibility)
             try { $db->exec("DROP INDEX uq_target_month ON branch_targets"); } catch (Throwable $ex) {}
             try { $db->exec("DROP INDEX IF EXISTS uq_target_month ON branch_targets"); } catch (Throwable $ex) {}
-            // Add new unique index
             try { $db->exec("ALTER TABLE branch_targets ADD UNIQUE INDEX uq_target_date (location_id, target_date)"); } catch (Throwable $ex) {}
-            // Convert existing month data to first day of month
             $db->exec("UPDATE branch_targets SET target_date = STR_TO_DATE(CONCAT(target_date, '-01'), '%Y-%m-%d')");
         }
     } catch (Throwable $e) {
@@ -136,7 +159,6 @@ function ensure_schema_updates(): void
         $stmt = $db->query("SHOW COLUMNS FROM return_invoices LIKE 'refund_paid'");
         if (!$stmt->fetch()) {
             $db->exec("ALTER TABLE return_invoices ADD COLUMN refund_paid DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER amount");
-            // Set existing records: assume full refund was paid
             $db->exec("UPDATE return_invoices SET refund_paid = amount WHERE refund_paid = 0");
         }
     } catch (Throwable $e) {
@@ -179,21 +201,11 @@ function ensure_schema_updates(): void
         if (!$dstAdjusted) {
             $db->exec("UPDATE invoices SET created_at = DATE_SUB(created_at, INTERVAL 1 HOUR) WHERE created_at >= '2026-10-30 00:00:00'");
             $db->exec("UPDATE payments SET created_at = DATE_SUB(created_at, INTERVAL 1 HOUR) WHERE created_at >= '2026-10-30 00:00:00'");
-            try {
-                $db->exec("UPDATE offline_sync_invoices SET synced_at = DATE_SUB(synced_at, INTERVAL 1 HOUR) WHERE synced_at >= '2026-10-30 00:00:00'");
-            } catch (Throwable $ex) {}
-            try {
-                $db->exec("UPDATE financial_ledger SET created_at = DATE_SUB(created_at, INTERVAL 1 HOUR) WHERE created_at >= '2026-10-30 00:00:00'");
-            } catch (Throwable $ex) {}
-            try {
-                $db->exec("UPDATE inventory_movements SET created_at = DATE_SUB(created_at, INTERVAL 1 HOUR) WHERE created_at >= '2026-10-30 00:00:00'");
-            } catch (Throwable $ex) {}
-            try {
-                $db->exec("UPDATE manager_collections SET created_at = DATE_SUB(created_at, INTERVAL 1 HOUR) WHERE created_at >= '2026-10-30 00:00:00'");
-            } catch (Throwable $ex) {}
-            try {
-                $db->exec("UPDATE branch_cash_transfers SET created_at = DATE_SUB(created_at, INTERVAL 1 HOUR) WHERE created_at >= '2026-10-30 00:00:00'");
-            } catch (Throwable $ex) {}
+            try { $db->exec("UPDATE offline_sync_invoices SET synced_at = DATE_SUB(synced_at, INTERVAL 1 HOUR) WHERE synced_at >= '2026-10-30 00:00:00'"); } catch (Throwable $ex) {}
+            try { $db->exec("UPDATE financial_ledger SET created_at = DATE_SUB(created_at, INTERVAL 1 HOUR) WHERE created_at >= '2026-10-30 00:00:00'"); } catch (Throwable $ex) {}
+            try { $db->exec("UPDATE inventory_movements SET created_at = DATE_SUB(created_at, INTERVAL 1 HOUR) WHERE created_at >= '2026-10-30 00:00:00'"); } catch (Throwable $ex) {}
+            try { $db->exec("UPDATE manager_collections SET created_at = DATE_SUB(created_at, INTERVAL 1 HOUR) WHERE created_at >= '2026-10-30 00:00:00'"); } catch (Throwable $ex) {}
+            try { $db->exec("UPDATE branch_cash_transfers SET created_at = DATE_SUB(created_at, INTERVAL 1 HOUR) WHERE created_at >= '2026-10-30 00:00:00'"); } catch (Throwable $ex) {}
 
             $db->exec("INSERT INTO app_settings (setting_key, setting_value) VALUES ('dst_winter_time_2026_10_30_adjusted', '1') ON DUPLICATE KEY UPDATE setting_value = '1'");
         }
@@ -217,7 +229,6 @@ function ensure_schema_updates(): void
             SET c.location_id = x.location_id
             WHERE c.location_id IS NULL");
     } catch (Throwable $e) {
-        // Safe fallback for installations where invoices/customers are not ready yet.
     }
     foreach ([
         "ALTER TABLE customers ADD CONSTRAINT fk_customers_location FOREIGN KEY (location_id) REFERENCES locations(id) ON DELETE SET NULL",
@@ -243,14 +254,11 @@ function ensure_schema_updates(): void
             }
         }
     } catch (Throwable $e) {
-        // Safe fallback if the table could not be created in older installations.
     }
     try {
         $db->exec("DELETE f1 FROM formula_defaults f1 INNER JOIN formula_defaults f2 ON f1.perfume_family = f2.perfume_family AND COALESCE(f1.quality_grade, '') = COALESCE(f2.quality_grade, '') AND f1.bottle_size_ml = f2.bottle_size_ml WHERE f1.id > f2.id");
         $db->exec("UPDATE formula_defaults SET quality_grade = '' WHERE quality_grade IS NULL");
-        $db->exec("ALTER TABLE formula_defaults MODIFY COLUMN quality_grade VARCHAR(10) NOT NULL DEFAULT ''");
     } catch (Throwable $e) {
-        // Safe fallback if table doesn't exist yet or columns don't match
     }
     try {
         $column = $db->query("SHOW COLUMNS FROM formula_defaults LIKE 'default_grams'")->fetch();
@@ -258,37 +266,23 @@ function ensure_schema_updates(): void
             $db->exec("DELETE FROM formula_defaults WHERE (perfume_family = 'oriental' AND quality_grade = 'A' AND bottle_size_ml = 50 AND default_grams = 12.000) OR (perfume_family = 'oriental' AND quality_grade = 'A+' AND bottle_size_ml = 50 AND default_grams = 13.000) OR (perfume_family = 'french' AND quality_grade = '' AND bottle_size_ml = 50 AND default_grams = 15.000) OR (perfume_family = 'oriental' AND quality_grade = 'A' AND bottle_size_ml = 100 AND default_grams = 24.000) OR (perfume_family = 'french' AND quality_grade = '' AND bottle_size_ml = 100 AND default_grams = 30.000)");
         }
     } catch (Throwable $e) {
-        // Safe fallback if table doesn't exist yet or query fails
     }
     // Migration: Update formula_defaults table for specific perfume product and price
     try {
-        // Add columns if they do not exist
         $stmt = $db->query("SHOW COLUMNS FROM formula_defaults LIKE 'perfume_product_id'");
         if (!$stmt->fetch()) {
             $db->exec("ALTER TABLE formula_defaults ADD COLUMN perfume_product_id INT NULL AFTER bottle_product_id");
             $db->exec("ALTER TABLE formula_defaults ADD CONSTRAINT fk_formula_perfume FOREIGN KEY (perfume_product_id) REFERENCES products(id) ON DELETE CASCADE");
         }
-        
         $stmt = $db->query("SHOW COLUMNS FROM formula_defaults LIKE 'price'");
         if (!$stmt->fetch()) {
             $db->exec("ALTER TABLE formula_defaults ADD COLUMN price DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER default_grams");
         }
-        
-        // Make perfume_family nullable
         $db->exec("ALTER TABLE formula_defaults MODIFY COLUMN perfume_family VARCHAR(40) NULL");
         $db->exec("ALTER TABLE formula_defaults MODIFY COLUMN quality_grade VARCHAR(10) NULL DEFAULT ''");
-        
-        // Drop old unique key if exists
-        try {
-            $db->exec("ALTER TABLE formula_defaults DROP KEY uq_formula");
-        } catch (Throwable $e) {}
-        
-        // Add new unique key if not exists
-        try {
-            $db->exec("ALTER TABLE formula_defaults ADD UNIQUE KEY uq_bottle_perfume (bottle_product_id, perfume_product_id)");
-        } catch (Throwable $e) {}
+        try { $db->exec("ALTER TABLE formula_defaults DROP KEY uq_formula"); } catch (Throwable $e) {}
+        try { $db->exec("ALTER TABLE formula_defaults ADD UNIQUE KEY uq_bottle_perfume (bottle_product_id, perfume_product_id)"); } catch (Throwable $e) {}
     } catch (Throwable $e) {
-        // Safe fallback
     }
     // Migration: shift_closures — drop unique key to allow multiple shifts per day
     try {
@@ -306,17 +300,17 @@ function ensure_schema_updates(): void
     } catch (Throwable $e) {}
     // Migration: shift_closures — add detailed financial columns
     $shiftClosureColumns = [
-        'total_cash_sales'        => "ALTER TABLE shift_closures ADD COLUMN total_cash_sales DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER difference",
-        'total_instapay'          => "ALTER TABLE shift_closures ADD COLUMN total_instapay DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER total_cash_sales",
-        'total_vodafone_cash'     => "ALTER TABLE shift_closures ADD COLUMN total_vodafone_cash DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER total_instapay",
-        'total_returns_cash'      => "ALTER TABLE shift_closures ADD COLUMN total_returns_cash DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER total_vodafone_cash",
-        'total_expenses_cash'     => "ALTER TABLE shift_closures ADD COLUMN total_expenses_cash DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER total_returns_cash",
-        'net_cash'                => "ALTER TABLE shift_closures ADD COLUMN net_cash DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER total_expenses_cash",
-        'total_invoices'          => "ALTER TABLE shift_closures ADD COLUMN total_invoices INT NOT NULL DEFAULT 0 AFTER net_cash",
-        'cash_transferred'        => "ALTER TABLE shift_closures ADD COLUMN cash_transferred DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER total_invoices",
-        'cash_transfer_action'    => "ALTER TABLE shift_closures ADD COLUMN cash_transfer_action ENUM('all','partial','none') NOT NULL DEFAULT 'none' AFTER cash_transferred",
+        'total_cash_sales'         => "ALTER TABLE shift_closures ADD COLUMN total_cash_sales DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER difference",
+        'total_instapay'           => "ALTER TABLE shift_closures ADD COLUMN total_instapay DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER total_cash_sales",
+        'total_vodafone_cash'      => "ALTER TABLE shift_closures ADD COLUMN total_vodafone_cash DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER total_instapay",
+        'total_returns_cash'       => "ALTER TABLE shift_closures ADD COLUMN total_returns_cash DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER total_vodafone_cash",
+        'total_expenses_cash'      => "ALTER TABLE shift_closures ADD COLUMN total_expenses_cash DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER total_returns_cash",
+        'net_cash'                 => "ALTER TABLE shift_closures ADD COLUMN net_cash DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER total_expenses_cash",
+        'total_invoices'           => "ALTER TABLE shift_closures ADD COLUMN total_invoices INT NOT NULL DEFAULT 0 AFTER net_cash",
+        'cash_transferred'         => "ALTER TABLE shift_closures ADD COLUMN cash_transferred DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER total_invoices",
+        'cash_transfer_action'     => "ALTER TABLE shift_closures ADD COLUMN cash_transfer_action ENUM('all','partial','none') NOT NULL DEFAULT 'none' AFTER cash_transferred",
         'cash_remaining_in_drawer' => "ALTER TABLE shift_closures ADD COLUMN cash_remaining_in_drawer DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER cash_transfer_action",
-        'shift_start_user_id'     => "ALTER TABLE shift_closures ADD COLUMN shift_start_user_id INT NULL AFTER shift_start_time",
+        'shift_start_user_id'      => "ALTER TABLE shift_closures ADD COLUMN shift_start_user_id INT NULL AFTER shift_start_time",
     ];
     foreach ($shiftClosureColumns as $colName => $sql) {
         try {
@@ -333,7 +327,6 @@ function ensure_schema_updates(): void
             foreach ($db->query('SELECT id, code FROM roles')->fetchAll() as $r) {
                 $roles_by_code[$r['code']] = (int) $r['id'];
             }
-            
             $default_perms = [
                 'admin' => [
                     'pos', 'invoices', 'invoices_notes', 'returns',
@@ -345,8 +338,8 @@ function ensure_schema_updates(): void
                     'attendance', 'shifts_close', 'shifts_record', 'targets',
                     'expenses_view', 'expenses_add', 'branch_cash_transfers', 'manager_treasury', 'financial_ledger',
                     'suppliers_view', 'suppliers_add',
-                    'reports_sales_by_location', 'reports_sales_by_payment', 'reports_sales_by_user', 
-                    'reports_top_products', 'reports_perfume_usage', 'reports_new_customers', 
+                    'reports_sales_by_location', 'reports_sales_by_payment', 'reports_sales_by_user',
+                    'reports_top_products', 'reports_perfume_usage', 'reports_new_customers',
                     'online_orders', 'backup', 'settings', 'audit'
                 ],
                 'branch_manager' => [
@@ -365,7 +358,6 @@ function ensure_schema_updates(): void
                     'suppliers_view', 'suppliers_add', 'attendance'
                 ]
             ];
-            
             $stmt = $db->prepare('INSERT INTO role_permissions (role_id, permission_code) VALUES (?, ?)');
             foreach ($default_perms as $role_code => $perms) {
                 if (isset($roles_by_code[$role_code])) {
@@ -376,7 +368,6 @@ function ensure_schema_updates(): void
                 }
             }
         } else {
-            // Run dynamic migration of old permissions to new granular ones if any exist
             $migrations = [
                 "INSERT IGNORE INTO role_permissions (role_id, permission_code) SELECT role_id, 'products_view' FROM role_permissions WHERE permission_code = 'products'",
                 "INSERT IGNORE INTO role_permissions (role_id, permission_code) SELECT role_id, 'products_add' FROM role_permissions WHERE permission_code = 'products'",
@@ -412,18 +403,92 @@ function ensure_schema_updates(): void
             }
         }
     } catch (Throwable $e) {
-        // Safe fallback
     }
-    $schema = file_get_contents(__DIR__ . '/schema.sql');
-    if ($schema === false) {
-        return;
-    }
-    foreach (array_filter(array_map('trim', explode(';', $schema))) as $statement) {
-        if (str_starts_with(strtoupper($statement), 'CREATE TABLE') || str_starts_with(strtoupper($statement), 'INSERT IGNORE')) {
-            $db->exec($statement);
+
+    // Idempotent Composite & Date Indexes Migration
+    $compositeIndexes = [
+        ['shift_closures', 'idx_shift_closures_loc_created', '(location_id, created_at)'],
+        ['shift_closures', 'idx_shift_closures_created_at', '(created_at)'],
+        ['attendance_records', 'idx_att_user_created', '(user_id, created_at, id)'],
+        ['attendance_records', 'idx_att_user_action_created', '(user_id, action, created_at)'],
+        ['attendance_records', 'idx_att_loc_action_created', '(location_id, action, created_at)'],
+        ['attendance_records', 'idx_att_loc_created', '(location_id, created_at)'],
+        ['attendance_records', 'idx_att_created_at', '(created_at)'],
+        ['invoices', 'idx_invoices_loc_created', '(location_id, created_at)'],
+        ['invoices', 'idx_invoices_loc_status_created', '(location_id, status, created_at)'],
+        ['invoices', 'idx_invoices_cust_created', '(customer_id, created_at)'],
+        ['invoices', 'idx_invoices_cust_loc', '(customer_id, location_id)'],
+        ['invoices', 'idx_invoices_user_created', '(user_id, created_at)'],
+        ['payments', 'idx_payments_created_at', '(created_at)'],
+        ['payments', 'idx_payments_method_created', '(method, created_at)'],
+        ['payments', 'idx_payments_inv_type_method', '(invoice_id, payment_type, method)'],
+        ['inventory_movements', 'idx_movements_prod_created', '(product_id, created_at, id)'],
+        ['inventory_movements', 'idx_movements_loc_created', '(location_id, created_at, id)'],
+        ['inventory_movements', 'idx_movements_type_created', '(movement_type, created_at)'],
+        ['inventory_movements', 'idx_movements_ref', '(reference_type, reference_id)'],
+        ['inventory_balances', 'idx_inv_bal_prod_loc', '(product_id, location_id)'],
+        ['invoice_lines', 'idx_inv_lines_inv_type', '(invoice_id, line_type)'],
+        ['invoice_lines', 'idx_inv_lines_offer', '(offer_id)'],
+        ['invoice_line_components', 'idx_ilc_line_prod', '(invoice_line_id, component_product_id)'],
+        ['invoice_line_components', 'idx_ilc_prod_line', '(component_product_id, invoice_line_id)'],
+        ['return_invoices', 'idx_returns_method_created', '(refund_method, created_at)'],
+        ['return_invoices', 'idx_returns_orig_num', '(original_invoice_id, return_number)'],
+        ['expenses', 'idx_expenses_loc_created', '(location_id, created_at)'],
+        ['expenses', 'idx_expenses_loc_date', '(location_id, expense_date)'],
+        ['customer_debts', 'idx_debts_cust_status', '(customer_id, status)'],
+        ['customer_debts', 'idx_debts_status_created', '(status, created_at)'],
+        ['customer_debts', 'idx_debts_location', '(location_id)'],
+        ['audit_logs', 'idx_audit_created_at', '(created_at, id)'],
+        ['audit_logs', 'idx_audit_user_created', '(user_id, created_at)'],
+        ['audit_logs', 'idx_audit_action_created', '(action, created_at)'],
+        ['customers', 'idx_customers_active_created', '(is_active, created_at)'],
+        ['customers', 'idx_customers_active_name', '(is_active, name)'],
+        ['customers', 'idx_customers_loc_active_created', '(location_id, is_active, created_at)'],
+        ['inventory_transfers', 'idx_transfers_status_created', '(status, created_at)'],
+        ['inventory_transfers', 'idx_transfers_date', '(transfer_date)'],
+        ['inventory_transfers', 'idx_transfers_from_created', '(from_location_id, created_at)'],
+        ['inventory_transfers', 'idx_transfers_to_created', '(to_location_id, created_at)'],
+        ['branch_cash_transfers', 'idx_bct_loc_status_method', '(location_id, status, method)'],
+        ['branch_cash_transfers', 'idx_bct_created_at', '(created_at)'],
+        ['branch_cash_transfers', 'idx_bct_transfer_date', '(transfer_date)'],
+        ['financial_ledger', 'idx_fin_ledger_source', '(source_type, source_id)'],
+        ['salary_payments', 'idx_sal_pay_month', '(payroll_month)'],
+        ['salary_payments', 'idx_sal_pay_loc_paid', '(location_id, paid_at)'],
+        ['payroll_adjustments', 'idx_payroll_adj_month', '(adjustment_month)'],
+        ['payroll_overrides', 'idx_payroll_ovr_month', '(payroll_month)'],
+        ['supplier_invoices', 'idx_sup_inv_date', '(invoice_date)'],
+        ['supplier_invoices', 'idx_sup_inv_sup_date', '(supplier_id, invoice_date)'],
+        ['wasted_products', 'idx_waste_loc_created', '(location_id, created_at)'],
+        ['wasted_products', 'idx_waste_created_at', '(created_at)'],
+        ['invoice_shipping', 'idx_shipping_tracking', '(tracking_number)'],
+        ['invoice_shipping', 'idx_shipping_phone2', '(phone2)'],
+    ];
+    try {
+        $existingIdxStmt = $db->query("SELECT TABLE_NAME, INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE()");
+        $existingIdx = [];
+        foreach ($existingIdxStmt->fetchAll() as $idxRow) {
+            $existingIdx[strtolower((string) $idxRow['TABLE_NAME']) . ':' . strtolower((string) $idxRow['INDEX_NAME'])] = true;
         }
+        foreach ($compositeIndexes as [$tbl, $idxName, $colsSql]) {
+            $key = strtolower($tbl) . ':' . strtolower($idxName);
+            if (!isset($existingIdx[$key])) {
+                try {
+                    $db->exec("ALTER TABLE `{$tbl}` ADD INDEX `{$idxName}` {$colsSql}");
+                } catch (Throwable $e) {
+                }
+            }
+        }
+    } catch (Throwable $e) {
     }
+
+    // Write migration stamp so subsequent requests skip DDL completely
+    $stampDir = dirname(schema_stamp_path());
+    if (!is_dir($stampDir)) {
+        @mkdir($stampDir, 0755, true);
+    }
+    @file_put_contents(schema_stamp_path(), SCHEMA_MIGRATION_VERSION);
 }
+
 function install_database(): void
 {
     $server = pdo(false);
@@ -436,7 +501,7 @@ function install_database(): void
     foreach (array_filter(array_map('trim', explode(';', $schema))) as $statement) {
         $db->exec($statement);
     }
-    ensure_schema_updates();
+    ensure_schema_updates(true);
     $roleId = (int) $db->query("SELECT id FROM roles WHERE code = 'admin'")->fetchColumn();
     $exists = $db->prepare('SELECT COUNT(*) FROM users WHERE username = ?');
     $exists->execute(['admin']);
@@ -445,6 +510,7 @@ function install_database(): void
         $stmt->execute(['مدير النظام', 'admin', password_hash('admin123', PASSWORD_DEFAULT), $roleId]);
     }
 }
+
 function reset_database(): void
 {
     $db = pdo(true);
@@ -461,5 +527,6 @@ function reset_database(): void
         $db->rollBack();
         throw $e;
     }
+    @unlink(schema_stamp_path());
     install_database();
 }

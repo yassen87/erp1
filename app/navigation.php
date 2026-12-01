@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 function nav_sections(): array
 {
-    return [
+    static $sections = null;
+    if ($sections !== null) {
+        return $sections;
+    }
+
+    $sections = [
         'main' => [
             'label' => 'الرئيسية',
             'dir' => 'main',
@@ -67,7 +72,7 @@ function nav_sections(): array
             'items' => [
                 ['route' => 'users',      'label' => 'الموظفون'],
                 ['route' => 'attendance', 'label' => 'تسجيل حضور بالكاميرا'],
-['route' => 'attendance_log', 'label' => 'سجل الحضور'],
+                ['route' => 'attendance_log', 'label' => 'سجل الحضور'],
                 ['route' => 'shifts',     'label' => 'اغلاق الشيفت'],
                 ['route' => 'shifts_record', 'label' => 'سجل الشيفتات'],
                 ['route' => 'payroll',    'label' => 'الرواتب والعمولات'],
@@ -107,18 +112,38 @@ function nav_sections(): array
             ],
         ],
     ];
+
+    return $sections;
+}
+
+function nav_route_index(): array
+{
+    static $index = null;
+    if ($index !== null) {
+        return $index;
+    }
+
+    $index = [];
+    foreach (nav_sections() as $sectionKey => $section) {
+        foreach ($section['items'] as $item) {
+            $route = $item['route'];
+            if (!isset($index[$route])) {
+                $index[$route] = [
+                    'section' => $sectionKey,
+                    'dir'     => $section['dir'],
+                    'label'   => $item['label'],
+                ];
+            }
+        }
+    }
+
+    return $index;
 }
 
 function section_for_route(string $route): string
 {
-    foreach (nav_sections() as $key => $section) {
-        foreach ($section['items'] as $item) {
-            if ($item['route'] === $route) {
-                return $key;
-            }
-        }
-    }
-    return 'main';
+    $index = nav_route_index();
+    return $index[$route]['section'] ?? 'main';
 }
 
 function page_path_for_route(string $route): ?string
@@ -129,23 +154,18 @@ function page_path_for_route(string $route): ?string
     if ($route === 'products_bulk_add') {
         return __DIR__ . '/pages/catalog/products_bulk_add.php';
     }
-    foreach (nav_sections() as $section) {
-        foreach ($section['items'] as $item) {
-            if ($item['route'] === $route) {
-                return __DIR__ . '/pages/' . $section['dir'] . '/' . $route . '.php';
-            }
-        }
+    $index = nav_route_index();
+    if (isset($index[$route])) {
+        return __DIR__ . '/pages/' . $index[$route]['dir'] . '/' . $route . '.php';
     }
     return null;
 }
 
 function all_routes(): array
 {
-    $routes = [];
-    foreach (nav_sections() as $section) {
-        foreach ($section['items'] as $item) {
-            $routes[] = $item['route'];
-        }
+    static $routes = null;
+    if ($routes === null) {
+        $routes = array_keys(nav_route_index());
     }
     return $routes;
 }

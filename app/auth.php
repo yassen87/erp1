@@ -15,7 +15,7 @@ function current_user(): ?array
         return $user;
     }
 
-    $stmt = pdo()->prepare('SELECT u.*, r.code AS role_code, r.name AS role_name, l.name AS location_name FROM users u JOIN roles r ON r.id = u.role_id LEFT JOIN locations l ON l.id = u.location_id WHERE u.id = ? AND u.is_active = 1');
+    $stmt = pdo()->prepare('SELECT u.*, r.code AS role_code, r.name AS role_name, l.name AS location_name, l.type AS location_type FROM users u JOIN roles r ON r.id = u.role_id LEFT JOIN locations l ON l.id = u.location_id WHERE u.id = ? AND u.is_active = 1');
     $stmt->execute([$_SESSION['user_id']]);
     $user = $stmt->fetch() ?: null;
     return $user;
@@ -47,47 +47,47 @@ function has_permission(string $permission): bool
     }
 
     $map = [
-        'products'           => 'products_view',
-        'product_create'     => 'products_add',
-        'product_edit'       => 'products_edit',
-        'offers'             => 'products_view',
-        'offer_create'       => 'products_add',
-        'offer_edit'         => 'products_edit',
-        'recipes'            => 'recipes_view',
-        'formula_defaults'   => 'recipes_view',
-        'inventory'          => 'inventory_view',
-        'branch_inventory'   => 'inventory_view',
-        'product_trace'      => 'inventory_view',
-        'stock_history'      => 'inventory_view',
-        'waste'              => 'inventory_view',
+        'products'                => 'products_view',
+        'product_create'          => 'products_add',
+        'product_edit'            => 'products_edit',
+        'offers'                  => 'products_view',
+        'offer_create'            => 'products_add',
+        'offer_edit'              => 'products_edit',
+        'recipes'                 => 'recipes_view',
+        'formula_defaults'        => 'recipes_view',
+        'inventory'               => 'inventory_view',
+        'branch_inventory'        => 'inventory_view',
+        'product_trace'           => 'inventory_view',
+        'stock_history'           => 'inventory_view',
+        'waste'                   => 'inventory_view',
         'transfers_branch_create' => 'transfers_branch',
         'transfers_supply_create' => 'transfers_supply',
-        'returns'            => 'invoices',
-        'customers'          => 'customers_view',
-        'online_pos'         => 'pos',
-        'shipping_tracker'   => 'customers_view',
-        'shipping_waybill'   => 'pos',
-        'customer_todo'      => 'customers_view',
-        'customers_debts'    => 'customers_view',
-        'call_center'        => 'customers_view',
-        'customer_birthdays' => 'customers_view',
-        'customer_surveys'   => 'customers_view',
-        'users'              => 'users_view',
-        'payroll'            => 'users_view',
-        'expenses'           => 'expenses_view',
-        'branch_cash_transfers' => 'branch_cash_transfers',
-        'manager_treasury'   => 'manager_treasury',
-        'financial_ledger'   => 'financial_ledger',
-        'suppliers'          => 'suppliers_view',
-        'customer_view'      => 'customers_view',
-        'quick_add_customer' => 'customers_add',
-        'print_barcode'      => 'products_view',
-        'invoice_view'       => 'invoices',
-        'shifts'             => 'shifts_close',
-        'shifts_record'      => 'shifts_record',
-        'attendance_log'     => 'attendance',
-        'locations'          => 'settings',
-        'system_updates'     => 'settings',
+        'returns'                 => 'invoices',
+        'customers'               => 'customers_view',
+        'online_pos'              => 'pos',
+        'shipping_tracker'        => 'customers_view',
+        'shipping_waybill'        => 'pos',
+        'customer_todo'           => 'customers_view',
+        'customers_debts'         => 'customers_view',
+        'call_center'             => 'customers_view',
+        'customer_birthdays'      => 'customers_view',
+        'customer_surveys'        => 'customers_view',
+        'users'                   => 'users_view',
+        'payroll'                 => 'users_view',
+        'expenses'                => 'expenses_view',
+        'branch_cash_transfers'   => 'branch_cash_transfers',
+        'manager_treasury'        => 'manager_treasury',
+        'financial_ledger'        => 'financial_ledger',
+        'suppliers'               => 'suppliers_view',
+        'customer_view'           => 'customers_view',
+        'quick_add_customer'      => 'customers_add',
+        'print_barcode'           => 'products_view',
+        'invoice_view'            => 'invoices',
+        'shifts'                  => 'shifts_close',
+        'shifts_record'           => 'shifts_record',
+        'attendance_log'          => 'attendance',
+        'locations'               => 'settings',
+        'system_updates'          => 'settings',
     ];
     if (isset($map[$permission])) {
         $permission = $map[$permission];
@@ -103,17 +103,25 @@ function has_permission(string $permission): bool
         $stmt->execute([$user['role_id']]);
         $_SESSION['permissions'] = $stmt->fetchAll(PDO::FETCH_COLUMN);
     }
+
+    static $cachedPermsSrc = null;
+    static $permSet = null;
+    if ($cachedPermsSrc !== $_SESSION['permissions']) {
+        $cachedPermsSrc = $_SESSION['permissions'];
+        $permSet = array_flip($cachedPermsSrc);
+    }
+
     if ($permission === 'branch_cash_transfers') {
-        return in_array('branch_cash_transfers', $_SESSION['permissions'], true)
-            || in_array('expenses_view', $_SESSION['permissions'], true)
-            || in_array('reports_sales_by_location', $_SESSION['permissions'], true);
+        return isset($permSet['branch_cash_transfers'])
+            || isset($permSet['expenses_view'])
+            || isset($permSet['reports_sales_by_location']);
     }
     if ($permission === 'financial_ledger') {
-        return in_array('financial_ledger', $_SESSION['permissions'], true)
-            || in_array('expenses_view', $_SESSION['permissions'], true)
-            || in_array('reports_sales_by_location', $_SESSION['permissions'], true);
+        return isset($permSet['financial_ledger'])
+            || isset($permSet['expenses_view'])
+            || isset($permSet['reports_sales_by_location']);
     }
-    return in_array($permission, $_SESSION['permissions'], true);
+    return isset($permSet[$permission]);
 }
 
 function current_user_id(): ?int
@@ -134,10 +142,11 @@ function current_user_location_type(): ?string
     if (!$user || empty($user['location_id'])) {
         return null;
     }
-    $stmt = pdo()->prepare('SELECT type FROM locations WHERE id = ? AND is_active = 1');
-    $stmt->execute([(int) $user['location_id']]);
-    $type = $stmt->fetchColumn();
-    return $type === false ? null : (string) $type;
+    if (!empty($user['location_type'])) {
+        return (string) $user['location_type'];
+    }
+    $loc = location_row((int) $user['location_id']);
+    return $loc ? (string) $loc['type'] : null;
 }
 
 function scoped_location_id(?int $requestedLocationId = null): ?int
@@ -156,9 +165,14 @@ function require_location_access(int $locationId): void
 
 function location_row(int $locationId): ?array
 {
+    static $cache = [];
+    if (array_key_exists($locationId, $cache)) {
+        return $cache[$locationId];
+    }
     $stmt = pdo()->prepare('SELECT * FROM locations WHERE id = ? AND is_active = 1');
     $stmt->execute([$locationId]);
-    return $stmt->fetch() ?: null;
+    $cache[$locationId] = $stmt->fetch() ?: null;
+    return $cache[$locationId];
 }
 
 function require_location_type(int $locationId, array $allowedTypes, string $message): array
@@ -189,9 +203,18 @@ function login_user(string $username, string $password): bool
     unset($_SESSION['permissions']);
     log_audit((int) $user['id'], 'login', 'user', (int) $user['id'], 'تسجيل دخول المستخدم: ' . $user['username']);
 
-    // إرسال تنبيه أمان فوري لهاتف الأدمن عند تسجيل الدخول
+    // إرسال تنبيه أمان للأدمن في الخلفية بعد الرد حتى لا يعطل تسجيل الدخول
     if (($user['role_code'] ?? '') === 'admin' && function_exists('notify_admin_login')) {
-        notify_admin_login($user);
+        $adminUserPayload = $user;
+        register_shutdown_function(static function () use ($adminUserPayload): void {
+            if (function_exists('fastcgi_finish_request')) {
+                @fastcgi_finish_request();
+            }
+            try {
+                notify_admin_login($adminUserPayload);
+            } catch (Throwable $e) {
+            }
+        });
     }
     return true;
 }

@@ -26,7 +26,7 @@ function render_login(): void
         <link rel="icon" type="image/png" href="assets/logo.png">
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+        <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Noto+Naskh+Arabic:wght@400;700&display=swap" rel="stylesheet">
         <link rel="stylesheet" href="assets/style.css?v=<?= filemtime(__DIR__ . '/../assets/style.css') ?>">
         <link rel="manifest" href="manifest.json">
         <meta name="theme-color" content="#c9a84c">
@@ -89,7 +89,7 @@ function render_layout(string $route, array $user): void
         <link rel="icon" type="image/png" href="assets/logo.png">
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+        <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Noto+Naskh+Arabic:wght@400;700&display=swap" rel="stylesheet">
         <link rel="stylesheet" href="assets/style.css?v=<?= filemtime(__DIR__ . '/../assets/style.css') ?>">
         <script>
             const theme = localStorage.getItem('theme') || 'light';
@@ -100,46 +100,16 @@ function render_layout(string $route, array $user): void
         <script>
             if ('serviceWorker' in navigator) {
                 window.addEventListener('load', function() {
-                    navigator.serviceWorker.register('sw.js')
-                        .then(function(reg) {
+                    navigator.serviceWorker.register('sw.js').then(function(reg) {
+                        var isPos = window.location.href.includes('r=pos') || window.location.href.includes('r=online_pos');
+                        if (isPos && !navigator.serviceWorker.controller && reg.active) {
+                            reg.active.postMessage({
+                                type: 'CACHE_POS_PAGE',
+                                url: window.location.pathname + window.location.search
+                            });
+                        }
+                    }).catch(function(err) { console.warn('SW registration failed:', err); });
 
-                            // Function to send POS page HTML snapshot to SW for caching
-                            function cachePOSSnapshot() {
-                                var sw = navigator.serviceWorker.controller;
-                                if (!sw) return;
-                                // Only cache on the POS page itself
-                                if (!window.location.href.includes('r=pos')) return;
-                                // Send the full rendered HTML to the SW
-                                var html = '<!DOCTYPE html>' + document.documentElement.outerHTML;
-                                sw.postMessage({ type: 'CACHE_POS_HTML', html: html });
-                            }
-
-                            // Wait for SW to become active/controlling
-                            if (navigator.serviceWorker.controller) {
-                                // SW already controlling — cache immediately
-                                cachePOSSnapshot();
-                            } else {
-                                // SW just installed — wait for it to take control
-                                navigator.serviceWorker.addEventListener('controllerchange', function() {
-                                    cachePOSSnapshot();
-                                });
-                                // Also trigger a new fetch so SW caches the page via network
-                                if (window.location.href.includes('r=pos')) {
-                                    reg.active && reg.active.postMessage({
-                                        type: 'CACHE_POS_PAGE',
-                                        url: window.location.pathname + '?r=pos'
-                                    });
-                                }
-                            }
-
-                            // Re-cache every 5 minutes while on POS page (keeps cache fresh)
-                            if (window.location.href.includes('r=pos')) {
-                                setInterval(cachePOSSnapshot, 5 * 60 * 1000);
-                            }
-                        })
-                        .catch(function(err) { console.warn('SW registration failed:', err); });
-
-                    // Listen for sync trigger from SW
                     navigator.serviceWorker.addEventListener('message', function(event) {
                         if (event.data && event.data.type === 'SW_SYNC_TRIGGER') {
                             if (typeof syncPendingInvoices === 'function') syncPendingInvoices();
@@ -149,10 +119,11 @@ function render_layout(string $route, array $user): void
             }
         </script>
 
-        <!-- Flatpickr Datepicker CSS/JS -->
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
-        <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-        <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/ar.js"></script>
+        <!-- Flatpickr Datepicker CSS/JS (non-blocking deferred) -->
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css" media="print" onload="this.media='all'">
+        <noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css"></noscript>
+        <script src="https://cdn.jsdelivr.net/npm/flatpickr" defer></script>
+        <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/ar.js" defer></script>
         <style>
             .flatpickr-input[readonly], .flatpickr-input {
                 background-color: var(--field-bg) !important;
@@ -297,13 +268,15 @@ function render_layout(string $route, array $user): void
 
         // Initialize Flatpickr on all date inputs for a consistent dd/mm/yyyy format
         document.addEventListener('DOMContentLoaded', () => {
-            flatpickr('input[type="date"]', {
-                dateFormat: "Y-m-d",
-                altInput: true,
-                altFormat: "d/m/Y",
-                locale: "<?= current_lang() === 'ar' ? 'ar' : 'en' ?>",
-                allowInput: true
-            });
+            if (typeof flatpickr === 'function') {
+                flatpickr('input[type="date"]', {
+                    dateFormat: "Y-m-d",
+                    altInput: true,
+                    altFormat: "d/m/Y",
+                    locale: "<?= current_lang() === 'ar' ? 'ar' : 'en' ?>",
+                    allowInput: true
+                });
+            }
         });
 
         // ===== نظام التنبيه الفوري بالتحديثات الجديدة على كل الأجهزة المفتوحة =====
@@ -330,7 +303,15 @@ function render_layout(string $route, array $user): void
             } catch(e) {}
         }
 
-        function checkSystemUpdates() {
+        let lastUpdateCheckAt = 0;
+
+        function checkSystemUpdates(forceCheck) {
+            if (!navigator.onLine) return;
+            if (document.hidden && !forceCheck) return;
+            const now = Date.now();
+            if (!forceCheck && (now - lastUpdateCheckAt) < 55000) return;
+            lastUpdateCheckAt = now;
+
             fetch('index.php?r=api_latest_update')
                 .then(res => res.json())
                 .then(data => {
@@ -383,10 +364,10 @@ function render_layout(string $route, array $user): void
             if (modal) modal.style.display = 'none';
         }
 
-        // فحص التحديثات عند فتح الصفحة وبشكل دوري كل 20 ثانية وعند رجوع المستخدم للتبويب
-        setTimeout(checkSystemUpdates, 2000);
-        setInterval(checkSystemUpdates, 20000);
-        window.addEventListener('focus', checkSystemUpdates);
+        // فحص التحديثات عند فتح الصفحة وكل دقيقتين عند نشاط التبويب
+        setTimeout(() => checkSystemUpdates(true), 2500);
+        setInterval(() => checkSystemUpdates(false), 120000);
+        window.addEventListener('focus', () => checkSystemUpdates(false));
     </script>
 
     <!-- Modal نافذة التنبيه الفوري بالتحديث الجديد لجميع الأجهزة -->
@@ -708,6 +689,34 @@ function render_layout(string $route, array $user): void
                 return div.innerHTML;
             }
 
+            let checkAlarmsTimer = null;
+            let tickWidgetTimer = null;
+            let lastDrawerSignature = '';
+
+            function stopAlarmTimers() {
+                if (checkAlarmsTimer) {
+                    clearInterval(checkAlarmsTimer);
+                    checkAlarmsTimer = null;
+                }
+                if (tickWidgetTimer) {
+                    clearInterval(tickWidgetTimer);
+                    tickWidgetTimer = null;
+                }
+            }
+
+            function ensureAlarmTimers(alarms) {
+                if (!alarms || alarms.length === 0) {
+                    stopAlarmTimers();
+                    return;
+                }
+                if (!checkAlarmsTimer) {
+                    checkAlarmsTimer = setInterval(checkDueAlarms, 5000);
+                }
+                if (!tickWidgetTimer) {
+                    tickWidgetTimer = setInterval(renderFloatingWidget, 1000);
+                }
+            }
+
             function renderFloatingWidget() {
                 const wrap = document.getElementById('cc-alarms-floating-wrap');
                 const pillText = document.getElementById('cc-alarms-pill-text');
@@ -715,20 +724,37 @@ function render_layout(string $route, array $user): void
                 if (!wrap || !pillText || !drawer) return;
 
                 const alarms = getAll();
+                ensureAlarmTimers(alarms);
                 if (alarms.length === 0) {
                     wrap.style.display = 'none';
                     drawer.style.display = 'none';
                     drawerOpen = false;
+                    lastDrawerSignature = '';
                     return;
                 }
 
                 wrap.style.display = 'flex';
+                const now = Date.now();
                 const nextAlarm = alarms[0];
-                const remainingMs = nextAlarm.dueAt - Date.now();
+                const remainingMs = nextAlarm.dueAt - now;
                 pillText.textContent = 'منبهات الكول سنتر (' + alarms.length + ') • ' + (remainingMs <= 0 ? 'حان الموعد!' : 'بعد ' + formatCountdown(remainingMs));
 
                 drawer.style.display = drawerOpen ? 'block' : 'none';
                 if (!drawerOpen) return;
+
+                const sig = alarms.map(a => a.id + ':' + a.dueAt + ':' + a.reasonCode).join('|');
+                if (sig === lastDrawerSignature && drawer.children.length > 0) {
+                    alarms.forEach(a => {
+                        const cdEl = drawer.querySelector('[data-alarm-cd="' + a.id + '"]');
+                        if (cdEl) {
+                            const rem = a.dueAt - now;
+                            cdEl.textContent = formatCountdown(rem);
+                            cdEl.style.color = rem <= 0 ? '#f87171' : '#fcd34d';
+                        }
+                    });
+                    return;
+                }
+                lastDrawerSignature = sig;
 
                 let html = '<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(255,255,255,0.12);padding-bottom:8px;margin-bottom:8px;">'
                     + '<strong style="color:#fbbf24;font-size:13px;">⏰ مكالمات مجدولة للإعادة</strong>'
@@ -736,12 +762,12 @@ function render_layout(string $route, array $user): void
                     + '</div>';
 
                 alarms.forEach(a => {
-                    const rem = a.dueAt - Date.now();
+                    const rem = a.dueAt - now;
                     const qParam = encodeURIComponent(a.phone || a.customerName || '');
                     html += '<div style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:9px;margin-bottom:8px;">'
                         + '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">'
                         + '<strong style="font-size:13px;color:#fff;">' + escapeHtml(a.customerName) + '</strong>'
-                        + '<span style="font-size:11.5px;font-weight:800;color:' + (rem <= 0 ? '#f87171' : '#fcd34d') + ';">' + escapeHtml(formatCountdown(rem)) + '</span>'
+                        + '<span data-alarm-cd="' + escapeHtml(a.id) + '" style="font-size:11.5px;font-weight:800;color:' + (rem <= 0 ? '#f87171' : '#fcd34d') + ';">' + escapeHtml(formatCountdown(rem)) + '</span>'
                         + '</div>'
                         + '<div style="font-size:11.5px;color:#93c5fd;margin:3px 0;" dir="ltr">' + escapeHtml(a.phone || '-') + '</div>'
                         + '<div style="font-size:11px;color:#cbd5e1;margin-bottom:7px;">السبب: ' + escapeHtml(a.reasonLabel) + '</div>'
@@ -959,8 +985,6 @@ function render_layout(string $route, array $user): void
             });
             document.addEventListener('DOMContentLoaded', function () {
                 checkDueAlarms();
-                setInterval(checkDueAlarms, 5000);
-                setInterval(renderFloatingWidget, 1000);
             });
         })();
     </script>
@@ -979,14 +1003,8 @@ function nav_link(string $target, string $label, string $route, ?string $customU
 
 function label_for_route(string $route): string
 {
-    foreach (nav_sections() as $section) {
-        foreach ($section['items'] as $item) {
-            if ($item['route'] === $route) {
-                return __($item['label']);
-            }
-        }
-    }
-    return __('لوحة التحكم');
+    $index = nav_route_index();
+    return isset($index[$route]) ? __($index[$route]['label']) : __('لوحة التحكم');
 }
 
 function simple_table(array $rows): string

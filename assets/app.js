@@ -132,21 +132,35 @@ window.makeSelectSearchable = function(select) {
   const listContainer = document.createElement('div');
   listContainer.className = 'custom-select-options-list';
 
-  // Function to rebuild options list
+  // Cache state for lazy DOM building
+  let isOptionsBuilt = false;
+  let builtSignature = '';
+  let cachedItems = [];
+
+  const getOptionsSignature = () => `${select.options.length}:${select.value}`;
+
+  // Function to build options list using DocumentFragment and delegated clicks
   const buildOptionsList = () => {
+    const sig = getOptionsSignature();
+    if (isOptionsBuilt && sig === builtSignature) {
+      return;
+    }
     listContainer.innerHTML = '';
-    Array.from(select.options).forEach((opt, index) => {
-      // Don't show options with empty value if multiple (like "-- Choose --") unless it's necessary
-      if (isMultiple && opt.value === '') return;
+    cachedItems = [];
+    const frag = document.createDocumentFragment();
+    const opts = select.options;
+    for (let index = 0; index < opts.length; index++) {
+      const opt = opts[index];
+      if (isMultiple && opt.value === '') continue;
       const item = document.createElement('div');
       item.className = 'custom-select-item';
       if (opt.selected) item.classList.add('selected');
-      
+
       item.style.display = 'flex';
       item.style.alignItems = 'center';
       item.style.gap = '6px';
-      item.style.paddingRight = '6px'; // reduce right padding
-      
+      item.style.paddingRight = '6px';
+
       if (isMultiple) {
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
@@ -159,81 +173,86 @@ window.makeSelectSearchable = function(select) {
         checkbox.style.height = '16px';
         item.appendChild(checkbox);
       }
-      
+
       const textSpan = document.createElement('span');
-      textSpan.textContent = opt.textContent;
+      const labelText = opt.textContent || '';
+      textSpan.textContent = labelText;
       textSpan.style.flex = '1';
-      textSpan.style.whiteSpace = 'normal'; // allow text to wrap if it needs to, preventing cutoff
+      textSpan.style.whiteSpace = 'normal';
       textSpan.style.wordBreak = 'break-word';
       textSpan.style.textAlign = 'right';
       item.appendChild(textSpan);
-      
+
       item.dataset.value = opt.value;
       item.dataset.index = index;
-
-      item.addEventListener('click', (e) => {
-        e.stopPropagation();
-        
-        if (isMultiple) {
-          opt.selected = !opt.selected;
-        } else {
-          select.selectedIndex = index;
-        }
-        
-        // Trigger change event on select
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-        updateTriggerText();
-        
-        if (!isMultiple) {
-          wrapper.classList.remove('open');
-        } else {
-          // just update the checkbox UI
-          const cb = item.querySelector('input[type="checkbox"]');
-          if (cb) cb.checked = opt.selected;
-          if (opt.selected) item.classList.add('selected');
-          else item.classList.remove('selected');
-        }
-      });
-      listContainer.appendChild(item);
-    });
+      const lowerText = labelText.toLowerCase();
+      cachedItems.push({ el: item, text: lowerText });
+      frag.appendChild(item);
+    }
+    listContainer.appendChild(frag);
+    isOptionsBuilt = true;
+    builtSignature = sig;
   };
 
-  buildOptionsList();
+  // Single delegated click listener instead of one per option
+  listContainer.addEventListener('click', (e) => {
+    const item = e.target.closest('.custom-select-item');
+    if (!item) return;
+    e.stopPropagation();
 
-  // Search input filter logic
-  searchInput.addEventListener('input', () => {
+    const index = parseInt(item.dataset.index, 10);
+    const opt = select.options[index];
+    if (!opt) return;
+
+    if (isMultiple) {
+      opt.selected = !opt.selected;
+    } else {
+      select.selectedIndex = index;
+    }
+
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    updateTriggerText();
+
+    if (!isMultiple) {
+      wrapper.classList.remove('open');
+    } else {
+      const cb = item.querySelector('input[type="checkbox"]');
+      if (cb) cb.checked = opt.selected;
+      item.classList.toggle('selected', opt.selected);
+    }
+  });
+
+  // Search input filter logic (debounced & cached lowercase strings)
+  let searchDebounceTimer = null;
+  const applyFilter = () => {
     const filter = searchInput.value.toLowerCase().trim();
-    const items = listContainer.querySelectorAll('.custom-select-item');
-    items.forEach(item => {
-      const text = item.textContent.toLowerCase();
-      if (text.includes(filter)) {
-        item.style.display = 'flex';
-      } else {
-        item.style.display = 'none';
-      }
-    });
+    for (let i = 0; i < cachedItems.length; i++) {
+      const entry = cachedItems[i];
+      entry.el.style.display = (!filter || entry.text.includes(filter)) ? 'flex' : 'none';
+    }
+  };
+  searchInput.addEventListener('input', () => {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(applyFilter, 60);
   });
 
   // Toggle dropdown
   trigger.addEventListener('click', (e) => {
     e.stopPropagation();
 
-    // Close all other custom selects first
-    document.querySelectorAll('.custom-select-wrapper').forEach(w => {
+    document.querySelectorAll('.custom-select-wrapper.open').forEach(w => {
       if (w !== wrapper) w.classList.remove('open');
     });
 
-    // Rebuild in case select options changed dynamically (like when a customer is added)
     buildOptionsList();
 
     wrapper.classList.toggle('open');
     if (wrapper.classList.contains('open')) {
-      searchInput.value = '';
+      if (searchInput.value !== '') {
+        searchInput.value = '';
+        applyFilter();
+      }
       searchInput.focus();
-      // Reset filter
-      listContainer.querySelectorAll('.custom-select-item').forEach(item => {
-        item.style.display = 'flex';
-      });
     }
   });
 
@@ -454,24 +473,11 @@ window.addEventListener('DOMContentLoaded', () => {
     window.initTablePagination();
   }
 
-  // Force all date inputs to display dd/mm/yyyy format
-  const formatInputs = () => {
-    document.querySelectorAll('input[type="date"]').forEach(input => {
-      if (input.getAttribute('lang') !== 'en-GB') {
-        input.setAttribute('lang', 'en-GB');
-      }
-    });
-  };
-  formatInputs();
-
-  // Watch for dynamically added inputs
-  const observer = new MutationObserver((mutations) => {
-    mutations.forEach(mutation => {
-      if (mutation.addedNodes.length > 0) {
-        formatInputs();
-      }
-    });
+  // Force all date inputs to display dd/mm/yyyy format once on load (no global MutationObserver thrash)
+  document.querySelectorAll('input[type="date"]').forEach(input => {
+    if (input.getAttribute('lang') !== 'en-GB') {
+      input.setAttribute('lang', 'en-GB');
+    }
   });
-  observer.observe(document.body, { childList: true, subtree: true });
 });
 

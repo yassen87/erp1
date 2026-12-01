@@ -119,13 +119,18 @@ function post_int(string $key, int $default = 0): int
 
 function current_lang(): string
 {
+    static $cachedLang = null;
+    if ($cachedLang !== null && !isset($_GET['lang'])) {
+        return $cachedLang;
+    }
     if (isset($_SESSION['lang'])) {
-        return $_SESSION['lang'];
+        $cachedLang = $_SESSION['lang'];
+    } elseif (isset($_COOKIE['lang'])) {
+        $cachedLang = $_COOKIE['lang'];
+    } else {
+        $cachedLang = 'ar';
     }
-    if (isset($_COOKIE['lang'])) {
-        return $_COOKIE['lang'];
-    }
-    return 'ar'; // default
+    return $cachedLang;
 }
 
 function __($text): string

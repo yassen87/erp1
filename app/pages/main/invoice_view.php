@@ -6,7 +6,7 @@ if (!$invoice) {
 }
 $lines = invoice_lines_rows((int) $invoice['id']);
 $payments = invoice_payments_rows((int) $invoice['id']);
-$allFormulaDefaults = formula_defaults_rows();
+$componentsByLine = invoice_components_by_lines(array_map(static fn ($l) => (int) $l['id'], $lines));
 
 function invoice_component_modified_info(array $component, array $allFormulaDefaults, ?int $bottleSizeMl = null): array
 {
@@ -142,7 +142,7 @@ if (count($currentMethodsPresent) === 1) {
             <thead><tr><th>الوصف</th><th>النوع</th><th>الكمية</th><th>السعر</th><th>خصم</th><th>الإجمالي</th></tr></thead>
             <tbody>
             <?php foreach ($lines as $line): ?>
-                <?php $components = invoice_components_rows((int) $line['id']); $bottleSize = invoice_line_bottle_size($components); ?>
+                <?php $components = $componentsByLine[(int) $line['id']] ?? []; $bottleSize = invoice_line_bottle_size($components); ?>
                 <tr>
                     <td>
                         <?= e(strip_warning_annotations($line['description'])) ?>
@@ -279,7 +279,7 @@ if (count($currentMethodsPresent) === 1) {
     <div class="receipt-divider"></div>
     <div class="receipt-items">
         <?php foreach ($lines as $line): ?>
-            <?php $components = invoice_components_rows((int) $line['id']); $bottleSize = invoice_line_bottle_size($components); ?>
+            <?php $components = $componentsByLine[(int) $line['id']] ?? []; $bottleSize = invoice_line_bottle_size($components); ?>
             <div class="receipt-item">
                 <div class="item-name"><?= e(strip_warning_annotations(clean_print_description($line['description']))) ?></div>
                 <div class="item-calc">

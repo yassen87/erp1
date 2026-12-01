@@ -1,5 +1,6 @@
 <?php
 $offers = all_offers_list();
+$offersById = find_offers_with_items($offers);
 $activeCount = count(array_filter($offers, fn($o) => (int)$o['is_active'] === 1 && $o['days_left'] >= 0 && $o['start_date'] <= date('Y-m-d')));
 $expiringCount = count(array_filter($offers, fn($o) => (int)$o['is_active'] === 1 && $o['days_left'] >= 0 && $o['days_left'] <= 3));
 $inactiveCount = count($offers) - $activeCount;
@@ -78,7 +79,7 @@ $inactiveCount = count($offers) - $activeCount;
                     </tr>
                 <?php else: ?>
                     <?php foreach ($offers as $o): 
-                        $fullOffer = find_offer_with_items((int)$o['id']);
+                        $fullOffer = $offersById[(int)$o['id']] ?? $o;
                         $isExpired = ($o['days_left'] < 0);
                         $isUpcoming = ($o['start_date'] > date('Y-m-d'));
                         $isExpiringSoon = ((int)$o['is_active'] === 1 && $o['days_left'] >= 0 && $o['days_left'] <= 3 && !$isUpcoming);

@@ -25,8 +25,9 @@ $products = array_values(array_filter($allProductsWithStock, fn($p) => $p['type'
 $bottles = array_values(array_filter($products, fn($p) => $p['type'] === 'bottle'));
 $perfumes = array_values(array_filter($products, fn($p) => $p['type'] === 'perfume_gram'));
 $recipes = saved_recipes();
+$recipeComponentsMap = recipe_components_map(array_map(static fn ($r) => (int) $r['id'], $recipes));
 foreach ($recipes as &$rec) {
-    $rec['components'] = recipe_components_for((int)$rec['id']);
+    $rec['components'] = $recipeComponentsMap[(int)$rec['id']] ?? [];
 }
 unset($rec);
 ?>

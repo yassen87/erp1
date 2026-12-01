@@ -743,35 +743,63 @@ function branch_treasury_balances(?int $locationId = null): array
 
 
 
+function &settings_cache_ref(): ?array
+{
+    static $cache = null;
+    return $cache;
+}
+
+function settings_cache_reset(): void
+{
+    $cache = &settings_cache_ref();
+    $cache = null;
+}
+
 function update_settings(array $data, int $userId): void
 {
     $db = pdo();
     $db->beginTransaction();
     try {
+        $stmt = $db->prepare('INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)');
+        $cache = &settings_cache_ref();
         foreach (($data['settings'] ?? []) as $key => $value) {
-            $stmt = $db->prepare('INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)');
-            $stmt->execute([$key, trim((string) $value)]);
+            $trimmed = trim((string) $value);
+            $stmt->execute([$key, $trimmed]);
+            if ($cache !== null) {
+                $cache[(string) $key] = $trimmed;
+            }
         }
         $db->commit();
         log_audit($userId, 'update', 'settings', null, 'تعديل إعدادات النظام');
     } catch (Throwable $e) {
         $db->rollBack();
+        settings_cache_reset();
         throw $e;
     }
 }
 
 function setting_value(string $key, mixed $default = null): mixed
 {
-    $stmt = pdo()->prepare('SELECT setting_value FROM app_settings WHERE setting_key = ?');
-    $stmt->execute([$key]);
-    $value = $stmt->fetchColumn();
-    return $value === false ? $default : $value;
+    $cache = &settings_cache_ref();
+    if ($cache === null) {
+        try {
+            $cache = pdo()->query('SELECT setting_key, setting_value FROM app_settings')->fetchAll(PDO::FETCH_KEY_PAIR) ?: [];
+        } catch (Throwable $e) {
+            $cache = [];
+        }
+    }
+    return array_key_exists($key, $cache) ? $cache[$key] : $default;
 }
 
 function save_setting(string $key, string $value): void
 {
+    $trimmed = trim($value);
     $stmt = pdo()->prepare('INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)');
-    $stmt->execute([$key, trim($value)]);
+    $stmt->execute([$key, $trimmed]);
+    $cache = &settings_cache_ref();
+    if ($cache !== null) {
+        $cache[$key] = $trimmed;
+    }
 }
 
 function deactivate_product(int $id): void
@@ -1888,19 +1916,28 @@ function customer_recent_invoices_for_pos(?int $customerId, ?int $locationId = n
     $stmt->execute($params);
     $invoices = $stmt->fetchAll();
 
-    foreach ($invoices as &$inv) {
-        $invId = (int)$inv['id'];
+    $linesByInvoice = [];
+    if (!empty($invoices)) {
+        $invoiceIds = array_values(array_unique(array_map(static fn(array $inv): int => (int) $inv['id'], $invoices)));
+        $placeholders = implode(',', array_fill(0, count($invoiceIds), '?'));
         $stmtLines = $db->prepare("
-            SELECT il.id, il.line_type, il.product_id, il.recipe_id, il.offer_id,
+            SELECT il.invoice_id, il.id, il.line_type, il.product_id, il.recipe_id, il.offer_id,
                    il.description, il.quantity, il.unit_price, il.discount_amount, il.line_total
             FROM invoice_lines il
-            WHERE il.invoice_id = ?
-            ORDER BY il.id ASC
+            WHERE il.invoice_id IN ({$placeholders})
+            ORDER BY il.invoice_id ASC, il.id ASC
         ");
-        $stmtLines->execute([$invId]);
-        $lines = $stmtLines->fetchAll();
+        $stmtLines->execute($invoiceIds);
+        foreach ($stmtLines->fetchAll() as $lineRow) {
+            $invIdKey = (int) $lineRow['invoice_id'];
+            unset($lineRow['invoice_id']);
+            $linesByInvoice[$invIdKey][] = $lineRow;
+        }
+    }
 
-        $inv['lines'] = $lines;
+    foreach ($invoices as &$inv) {
+        $invId = (int)$inv['id'];
+        $inv['lines'] = $linesByInvoice[$invId] ?? [];
         $inv['formatted_date'] = date('Y-m-d H:i', strtotime($inv['created_at']));
     }
     unset($inv);
@@ -2189,6 +2226,22 @@ function recipe_components_for(int $recipeId): array
     $stmt = pdo()->prepare('SELECT rc.*, p.name AS perfume_name FROM recipe_components rc JOIN products p ON p.id = rc.perfume_product_id WHERE rc.recipe_id = ? ORDER BY rc.id');
     $stmt->execute([$recipeId]);
     return $stmt->fetchAll();
+}
+
+function recipe_components_map(array $recipeIds): array
+{
+    $ids = array_values(array_unique(array_filter(array_map('intval', $recipeIds), static fn(int $id): bool => $id > 0)));
+    if (empty($ids)) {
+        return [];
+    }
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = pdo()->prepare("SELECT rc.*, p.name AS perfume_name FROM recipe_components rc JOIN products p ON p.id = rc.perfume_product_id WHERE rc.recipe_id IN ({$placeholders}) ORDER BY rc.recipe_id ASC, rc.id ASC");
+    $stmt->execute($ids);
+    $map = [];
+    foreach ($stmt->fetchAll() as $row) {
+        $map[(int) $row['recipe_id']][] = $row;
+    }
+    return $map;
 }
 
 function add_recipe(array $data): void
@@ -2823,6 +2876,24 @@ function invoice_has_grams_warnings(int $invoiceId): bool
     return false;
 }
 
+function invoices_with_grams_warnings(array $invoiceIds): array
+{
+    $ids = array_values(array_unique(array_filter(array_map('intval', $invoiceIds), static fn(int $id): bool => $id > 0)));
+    if (empty($ids)) {
+        return [];
+    }
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = pdo()->prepare(
+        "SELECT DISTINCT invoice_id FROM invoice_lines WHERE invoice_id IN ({$placeholders}) AND line_type = 'custom_recipe' AND description LIKE '%الأساسي%'"
+    );
+    $stmt->execute($ids);
+    $flagged = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $invId) {
+        $flagged[(int) $invId] = true;
+    }
+    return $flagged;
+}
+
 /**
  * حذف فاتورة مع إرجاع المخزون والمدفوعات كما كانت
  */
@@ -3190,22 +3261,6 @@ function supply_transfers_rows(?int $locationId = null, array $filters = []): ar
         $sql .= ' AND t.status = ?';
         $params[] = $filters['status'];
     }
-    if (!empty($filters['method'])) {
-        $sql .= ' AND t.method = ?';
-        $params[] = $filters['method'];
-    }
-    if (!empty($filters['date_from'])) {
-        $sql .= ' AND t.transfer_date >= ?';
-        $params[] = $filters['date_from'];
-    }
-    if (!empty($filters['date_to'])) {
-        $sql .= ' AND t.transfer_date <= ?';
-        $params[] = $filters['date_to'];
-    }
-    if (!empty($filters['method'])) {
-        $sql .= ' AND t.method = ?';
-        $params[] = $filters['method'];
-    }
     if (!empty($filters['date_from'])) {
         $sql .= ' AND t.transfer_date >= ?';
         $params[] = $filters['date_from'];
@@ -3230,14 +3285,6 @@ function supply_transfers_rows(?int $locationId = null, array $filters = []): ar
         $params[] = $q;
         $params[] = $q;
         $params[] = $q;
-    }
-    if (!empty($filters['date_from'])) {
-        $sql .= ' AND t.transfer_date >= ?';
-        $params[] = $filters['date_from'];
-    }
-    if (!empty($filters['date_to'])) {
-        $sql .= ' AND t.transfer_date <= ?';
-        $params[] = $filters['date_to'];
     }
     $sql .= ' ORDER BY t.created_at DESC';
     $stmt = pdo()->prepare($sql);
@@ -3979,61 +4026,105 @@ function close_shift_with_details(int $locationId, float $actualCash, string $no
 /**
  * Automatically check and close active shifts that crossed the 6:00 AM boundary
  */
-function auto_close_shifts_if_needed(): void
+function auto_close_shifts_if_needed(bool $force = false): void
 {
-    $db = pdo();
-    // Get all active branch locations
-    try {
-        $locations = $db->query("SELECT id FROM locations WHERE type = 'branch' AND is_active = 1")->fetchAll();
-    } catch (Throwable $e) {
-        return; // DB not installed yet or error
+    static $ranThisRequest = false;
+    if ($ranThisRequest && !$force) {
+        return;
+    }
+    $ranThisRequest = true;
+
+    $stampFile = dirname(__DIR__) . '/storage/last_shift_autoclose.txt';
+    if (!$force && is_file($stampFile)) {
+        $lastRun = (int) @file_get_contents($stampFile);
+        if ($lastRun > 0 && (time() - $lastRun) < 180) {
+            return;
+        }
     }
 
-    foreach ($locations as $loc) {
-        $locationId = (int)$loc['id'];
+    $storageDir = dirname($stampFile);
+    if (!is_dir($storageDir)) {
+        @mkdir($storageDir, 0775, true);
+    }
 
-        while (true) {
-            $lastClosure = get_last_shift_closure_time($locationId);
+    $lockFp = @fopen($stampFile, 'c+');
+    if ($lockFp) {
+        if (!flock($lockFp, LOCK_EX | LOCK_NB)) {
+            fclose($lockFp);
+            return;
+        }
+        $existing = (int) stream_get_contents($lockFp);
+        if (!$force && $existing > 0 && (time() - $existing) < 180) {
+            flock($lockFp, LOCK_UN);
+            fclose($lockFp);
+            return;
+        }
+        ftruncate($lockFp, 0);
+        rewind($lockFp);
+        fwrite($lockFp, (string) time());
+        fflush($lockFp);
+    }
 
-            // Determine actual shift start based on check-ins or invoices since last closure
-            $firstCheckin = shift_first_checkin($locationId, $lastClosure);
-            $firstInvoice = shift_first_invoice($locationId, $lastClosure);
+    $db = pdo();
+    try {
+        // Get all active branch locations
+        try {
+            $locations = $db->query("SELECT id FROM locations WHERE type = 'branch' AND is_active = 1")->fetchAll();
+        } catch (Throwable $e) {
+            return; // DB not installed yet or error
+        }
 
-            if ($firstCheckin && $firstInvoice) {
-                $shiftStart = ($firstCheckin['created_at'] < $firstInvoice['created_at'])
-                    ? $firstCheckin['created_at']
-                    : $firstInvoice['created_at'];
-                $shiftStartUserId = ($firstCheckin['created_at'] < $firstInvoice['created_at'])
-                    ? (int)$firstCheckin['user_id']
-                    : (int)$firstInvoice['user_id'];
-            } elseif ($firstCheckin) {
-                $shiftStart = $firstCheckin['created_at'];
-                $shiftStartUserId = (int)$firstCheckin['user_id'];
-            } elseif ($firstInvoice) {
-                $shiftStart = $firstInvoice['created_at'];
-                $shiftStartUserId = (int)$firstInvoice['user_id'];
-            } else {
-                // No activity since last closure, nothing to close
-                break;
+        foreach ($locations as $loc) {
+            $locationId = (int)$loc['id'];
+
+            while (true) {
+                $lastClosure = get_last_shift_closure_time($locationId);
+
+                // Determine actual shift start based on check-ins or invoices since last closure
+                $firstCheckin = shift_first_checkin($locationId, $lastClosure);
+                $firstInvoice = shift_first_invoice($locationId, $lastClosure);
+
+                if ($firstCheckin && $firstInvoice) {
+                    $shiftStart = ($firstCheckin['created_at'] < $firstInvoice['created_at'])
+                        ? $firstCheckin['created_at']
+                        : $firstInvoice['created_at'];
+                    $shiftStartUserId = ($firstCheckin['created_at'] < $firstInvoice['created_at'])
+                        ? (int)$firstCheckin['user_id']
+                        : (int)$firstInvoice['user_id'];
+                } elseif ($firstCheckin) {
+                    $shiftStart = $firstCheckin['created_at'];
+                    $shiftStartUserId = (int)$firstCheckin['user_id'];
+                } elseif ($firstInvoice) {
+                    $shiftStart = $firstInvoice['created_at'];
+                    $shiftStartUserId = (int)$firstInvoice['user_id'];
+                } else {
+                    // No activity since last closure, nothing to close
+                    break;
+                }
+
+                // Calculate first 6:00 AM boundary after $shiftStart
+                $startDT = new DateTime($shiftStart);
+                $boundaryDT = clone $startDT;
+                $boundaryDT->setTime(6, 0, 0);
+                if ($startDT >= $boundaryDT) {
+                    $boundaryDT->modify('+1 day');
+                }
+
+                $nowDT = new DateTime();
+                if ($nowDT <= $boundaryDT) {
+                    // Boundary has not passed yet, shift is still active
+                    break;
+                }
+
+                // Boundary has passed. Auto close the shift at the boundary time.
+                $boundaryStr = $boundaryDT->format('Y-m-d H:i:s');
+                auto_close_shift_at_time($locationId, $lastClosure, $boundaryStr, $shiftStart, $shiftStartUserId);
             }
-
-            // Calculate first 6:00 AM boundary after $shiftStart
-            $startDT = new DateTime($shiftStart);
-            $boundaryDT = clone $startDT;
-            $boundaryDT->setTime(6, 0, 0);
-            if ($startDT >= $boundaryDT) {
-                $boundaryDT->modify('+1 day');
-            }
-
-            $nowDT = new DateTime();
-            if ($nowDT <= $boundaryDT) {
-                // Boundary has not passed yet, shift is still active
-                break;
-            }
-
-            // Boundary has passed. Auto close the shift at the boundary time.
-            $boundaryStr = $boundaryDT->format('Y-m-d H:i:s');
-            auto_close_shift_at_time($locationId, $lastClosure, $boundaryStr, $shiftStart, $shiftStartUserId);
+        }
+    } finally {
+        if ($lockFp) {
+            flock($lockFp, LOCK_UN);
+            fclose($lockFp);
         }
     }
 }
@@ -4506,14 +4597,25 @@ function target_rows(?int $locationId = null, ?string $date = null): array
     return $stmt->fetchAll();
 }
 
+function &target_commission_tiers_cache(): array
+{
+    static $cache = [];
+    return $cache;
+}
+
 function target_commission_tiers(bool $activeOnly = true): array
 {
-    $sql = 'SELECT * FROM target_commission_tiers';
-    if ($activeOnly) {
-        $sql .= ' WHERE is_active = 1';
+    $cache = &target_commission_tiers_cache();
+    $key = $activeOnly ? 1 : 0;
+    if (!isset($cache[$key])) {
+        $sql = 'SELECT * FROM target_commission_tiers';
+        if ($activeOnly) {
+            $sql .= ' WHERE is_active = 1';
+        }
+        $sql .= ' ORDER BY min_sales, sort_order, id';
+        $cache[$key] = pdo()->query($sql)->fetchAll();
     }
-    $sql .= ' ORDER BY min_sales, sort_order, id';
-    return pdo()->query($sql)->fetchAll();
+    return $cache[$key];
 }
 
 function save_target_commission_tiers(array $data, int $userId): void
@@ -4586,6 +4688,8 @@ function save_target_commission_tiers(array $data, int $userId): void
         }
         log_audit($userId, 'update', 'target_commission_tiers', null, 'تحديث شرائح عمولات التارجت');
         $db->commit();
+        $tiersCache = &target_commission_tiers_cache();
+        $tiersCache = [];
     } catch (Throwable $e) {
         $db->rollBack();
         throw $e;
@@ -4823,14 +4927,77 @@ function employee_target_commission_for_period(int $userId, string $fromDate, st
     ];
 }
 
+function compute_attendance_intervals_from_records(int $userId, array $records, DateTimeImmutable $periodStart, DateTimeImmutable $periodEnd): array
+{
+    $intervals = [];
+    $open = null;
+
+    foreach ($records as $record) {
+        $createdAt = new DateTimeImmutable($record['created_at']);
+        if ($record['action'] === 'check_in') {
+            $open = $record;
+            continue;
+        }
+
+        if ($record['action'] !== 'check_out' || $open === null) {
+            continue;
+        }
+
+        $start = new DateTimeImmutable($open['created_at']);
+        $end = $createdAt;
+        if ($end < $periodStart || $start > $periodEnd) {
+            $open = null;
+            continue;
+        }
+        if ($start < $periodStart) {
+            $start = $periodStart;
+        }
+        if ($end > $periodEnd) {
+            $end = $periodEnd;
+        }
+        if ($end > $start) {
+            $minutes = (int) floor(($end->getTimestamp() - $start->getTimestamp()) / 60);
+            $intervals[] = [
+                'user_id' => $userId,
+                'location_id' => (int) $open['location_id'],
+                'check_in' => $start->format('Y-m-d H:i:s'),
+                'check_out' => $end->format('Y-m-d H:i:s'),
+                'minutes' => $minutes,
+            ];
+        }
+        $open = null;
+    }
+
+    if ($open !== null) {
+        $start = new DateTimeImmutable($open['created_at']);
+        if ($start < $periodStart) {
+            $start = $periodStart;
+        }
+        if ($start < $periodEnd) {
+            $minutes = (int) floor(($periodEnd->getTimestamp() - $start->getTimestamp()) / 60);
+            $intervals[] = [
+                'user_id' => $userId,
+                'location_id' => (int) $open['location_id'],
+                'check_in' => $start->format('Y-m-d H:i:s'),
+                'check_out' => $periodEnd->format('Y-m-d H:i:s'),
+                'minutes' => $minutes,
+            ];
+        }
+    }
+
+    return $intervals;
+}
+
 function target_employee_commission_rows(string $date, ?int $locationId = null): array
 {
     $db = pdo();
+    $dayStart = $date . ' 00:00:00';
+    $dayEnd = $date . ' 23:59:59';
     $sql = "SELECT DISTINCT u.id, u.name AS user_name, a.location_id
         FROM users u
         JOIN attendance_records a ON a.user_id = u.id
-        WHERE u.is_active = 1 AND DATE(a.created_at) = ?";
-    $params = [$date];
+        WHERE u.is_active = 1 AND a.created_at >= ? AND a.created_at <= ?";
+    $params = [$dayStart, $dayEnd];
     if ($locationId !== null) {
         $sql .= ' AND a.location_id = ?';
         $params[] = $locationId;
@@ -4838,23 +5005,104 @@ function target_employee_commission_rows(string $date, ?int $locationId = null):
     $sql .= ' ORDER BY u.name';
     $stmt = $db->prepare($sql);
     $stmt->execute($params);
+    $employees = $stmt->fetchAll();
+
+    if (empty($employees)) {
+        return [];
+    }
 
     $locationNames = [];
     foreach (attendance_locations() as $location) {
         $locationNames[(int) $location['id']] = $location['name'];
     }
 
+    $periodStart = new DateTimeImmutable($dayStart);
+    $periodEnd = new DateTimeImmutable($dayEnd);
+    $now = new DateTimeImmutable('now');
+    if ($periodEnd > $now) {
+        $periodEnd = $now;
+    }
+
+    $lookbackStart = $periodStart->modify('-24 hours')->format('Y-m-d H:i:s');
+    $periodEndStr = $periodEnd->format('Y-m-d H:i:s');
+    $attSql = 'SELECT user_id, location_id, action, created_at FROM attendance_records WHERE created_at >= ? AND created_at <= ?';
+    $attParams = [$lookbackStart, $periodEndStr];
+    if ($locationId !== null) {
+        $attSql .= ' AND location_id = ?';
+        $attParams[] = $locationId;
+    }
+    $attSql .= ' ORDER BY created_at ASC, id ASC';
+    $attStmt = $db->prepare($attSql);
+    $attStmt->execute($attParams);
+
+    $preRecords = [];
+    $inPeriodRecords = [];
+    foreach ($attStmt->fetchAll() as $rec) {
+        $key = ((int) $rec['user_id']) . ':' . ((int) $rec['location_id']);
+        if ($rec['created_at'] < $dayStart) {
+            $preRecords[$key] = $rec;
+        } else {
+            $inPeriodRecords[$key][] = $rec;
+        }
+    }
+
+    $invSql = "SELECT id, location_id, total, created_at FROM invoices WHERE status = 'completed' AND created_at >= ? AND created_at <= ?";
+    $invParams = [$dayStart, $periodEndStr];
+    if ($locationId !== null) {
+        $invSql .= ' AND location_id = ?';
+        $invParams[] = $locationId;
+    }
+    $invSql .= ' ORDER BY created_at ASC, id ASC';
+    $invStmt = $db->prepare($invSql);
+    $invStmt->execute($invParams);
+    $invoicesByLoc = [];
+    foreach ($invStmt->fetchAll() as $inv) {
+        $invoicesByLoc[(int) $inv['location_id']][] = $inv;
+    }
+
+    target_commission_tiers(true);
+
     $rows = [];
-    foreach ($stmt->fetchAll() as $employee) {
+    foreach ($employees as $employee) {
+        $userId = (int) $employee['id'];
         $rowLocationId = (int) $employee['location_id'];
-        $intervals = attendance_intervals_for_user((int) $employee['id'], $date, $date, $rowLocationId);
+        $key = $userId . ':' . $rowLocationId;
+        $records = [];
+        if (isset($preRecords[$key])) {
+            $records[] = $preRecords[$key];
+        }
+        if (!empty($inPeriodRecords[$key])) {
+            foreach ($inPeriodRecords[$key] as $rec) {
+                $records[] = $rec;
+            }
+        }
+        $intervals = compute_attendance_intervals_from_records($userId, $records, $periodStart, $periodEnd);
         if (!$intervals) {
             continue;
         }
-        $presentMinutes = array_sum(array_map(fn (array $interval): int => (int) $interval['minutes'], $intervals));
-        $attendedSales = employee_sales_during_attendance((int) $employee['id'], $date, $date, $rowLocationId);
+
+        $presentMinutes = array_sum(array_map(static fn (array $interval): int => (int) $interval['minutes'], $intervals));
+        $attendedSales = 0.0;
+        $seenInvoices = [];
+        $locInvoices = $invoicesByLoc[$rowLocationId] ?? [];
+        foreach ($intervals as $interval) {
+            foreach ($locInvoices as $inv) {
+                if ($inv['created_at'] < $interval['check_in']) {
+                    continue;
+                }
+                if ($inv['created_at'] > $interval['check_out']) {
+                    break;
+                }
+                $invId = (int) $inv['id'];
+                if (!isset($seenInvoices[$invId])) {
+                    $seenInvoices[$invId] = true;
+                    $attendedSales += (float) $inv['total'];
+                }
+            }
+        }
+
         $rows[] = [
-            'user_id' => (int) $employee['id'],
+            'user_id' => $userId,
             'user_name' => $employee['user_name'],
             'location_id' => $rowLocationId,
             'location_name' => $locationNames[$rowLocationId] ?? '',
@@ -4868,7 +5116,7 @@ function target_employee_commission_rows(string $date, ?int $locationId = null):
     return $rows;
 }
 
-function target_branch_summary_rows(string $date, ?int $locationId = null): array
+function target_branch_summary_rows(string $date, ?int $locationId = null, ?array $precomputedEmployeeRows = null): array
 {
     $locations = sale_locations();
     if ($locationId !== null) {
@@ -4876,18 +5124,40 @@ function target_branch_summary_rows(string $date, ?int $locationId = null): arra
     }
 
     $db = pdo();
-    $salesStmt = $db->prepare("SELECT COALESCE(SUM(total), 0) FROM invoices WHERE status = 'completed' AND location_id = ? AND DATE(created_at) = ?");
+    $dayStart = $date . ' 00:00:00';
+    $dayEnd = $date . ' 23:59:59';
+    $salesSql = "SELECT location_id, COALESCE(SUM(total), 0) AS total_sales FROM invoices WHERE status = 'completed' AND created_at >= ? AND created_at <= ?";
+    $salesParams = [$dayStart, $dayEnd];
+    if ($locationId !== null) {
+        $salesSql .= ' AND location_id = ?';
+        $salesParams[] = $locationId;
+    }
+    $salesSql .= ' GROUP BY location_id';
+    $salesStmt = $db->prepare($salesSql);
+    $salesStmt->execute($salesParams);
+    $salesByLocation = [];
+    foreach ($salesStmt->fetchAll() as $sRow) {
+        $salesByLocation[(int) $sRow['location_id']] = (float) $sRow['total_sales'];
+    }
+
+    $allEmployeeRows = $precomputedEmployeeRows !== null
+        ? $precomputedEmployeeRows
+        : target_employee_commission_rows($date, $locationId);
+    $employeesByLocation = [];
+    foreach ($allEmployeeRows as $empRow) {
+        $employeesByLocation[(int) $empRow['location_id']][] = $empRow;
+    }
+
     $rows = [];
     foreach ($locations as $location) {
         $locId = (int) $location['id'];
-        $salesStmt->execute([$locId, $date]);
-        $employeeRows = target_employee_commission_rows($date, $locId);
+        $locEmpRows = $employeesByLocation[$locId] ?? [];
         $rows[] = [
             'location_id' => $locId,
             'location_name' => $location['name'],
-            'daily_sales' => (float) $salesStmt->fetchColumn(),
-            'present_employees' => count($employeeRows),
-            'total_commissions' => array_sum(array_map(fn (array $row): float => (float) $row['commission_amount'], $employeeRows)),
+            'daily_sales' => $salesByLocation[$locId] ?? 0.0,
+            'present_employees' => count($locEmpRows),
+            'total_commissions' => array_sum(array_map(fn (array $row): float => (float) $row['commission_amount'], $locEmpRows)),
         ];
     }
 
@@ -4899,10 +5169,63 @@ function payroll_rows_for_month(string $month): array
     $start = DateTimeImmutable::createFromFormat('!Y-m', $month) ?: new DateTimeImmutable('first day of this month');
     $fromDate = $start->format('Y-m-01');
     $toDate = $start->modify('last day of this month')->format('Y-m-d');
-    $employees = pdo()->query('SELECT u.*, r.name AS role_name, r.code AS role_code, l.name AS location_name FROM users u JOIN roles r ON r.id = u.role_id LEFT JOIN locations l ON l.id = u.location_id WHERE u.is_active = 1 AND r.code != \'admin\' ORDER BY u.name')->fetchAll();
     $db = pdo();
-    $daysStmt = $db->prepare("SELECT COUNT(DISTINCT DATE(created_at)) FROM attendance_records WHERE user_id = ? AND action = 'check_in' AND DATE_FORMAT(created_at, '%Y-%m') = ?");
-    $delaysStmt = $db->prepare("SELECT COUNT(*) FROM attendance_records WHERE user_id = ? AND action = 'check_in' AND DATE_FORMAT(created_at, '%Y-%m') = ? AND TIME(created_at) > '09:00:00'");
+    $employees = $db->query('SELECT u.*, r.name AS role_name, r.code AS role_code, l.name AS location_name FROM users u JOIN roles r ON r.id = u.role_id LEFT JOIN locations l ON l.id = u.location_id WHERE u.is_active = 1 AND r.code != \'admin\' ORDER BY u.name')->fetchAll();
+
+    $monthStart = $fromDate . ' 00:00:00';
+    $monthEnd = $toDate . ' 23:59:59';
+
+    // Batch days_present & delays for all users in 1 query
+    $attSummaryStmt = $db->prepare(
+        "SELECT user_id,
+                COUNT(DISTINCT DATE(created_at)) AS days_present,
+                SUM(CASE WHEN TIME(created_at) > '09:00:00' THEN 1 ELSE 0 END) AS delays
+         FROM attendance_records
+         WHERE action = 'check_in' AND created_at >= ? AND created_at <= ?
+         GROUP BY user_id"
+    );
+    $attSummaryStmt->execute([$monthStart, $monthEnd]);
+    $attStatsByUser = [];
+    foreach ($attSummaryStmt->fetchAll() as $stRow) {
+        $attStatsByUser[(int) $stRow['user_id']] = [
+            'days_present' => (int) $stRow['days_present'],
+            'delays' => (int) $stRow['delays'],
+        ];
+    }
+
+    // Batch attendance records & completed invoices for target commission computation
+    $periodStart = new DateTimeImmutable($monthStart);
+    $periodEnd = new DateTimeImmutable($monthEnd);
+    $now = new DateTimeImmutable('now');
+    if ($periodEnd > $now) {
+        $periodEnd = $now;
+    }
+    $lookbackStart = $periodStart->modify('-24 hours')->format('Y-m-d H:i:s');
+    $periodEndStr = $periodEnd->format('Y-m-d H:i:s');
+
+    $attRecStmt = $db->prepare('SELECT user_id, location_id, action, created_at FROM attendance_records WHERE created_at >= ? AND created_at <= ? ORDER BY created_at ASC, id ASC');
+    $attRecStmt->execute([$lookbackStart, $periodEndStr]);
+    $preRecords = [];
+    $inPeriodRecords = [];
+    foreach ($attRecStmt->fetchAll() as $rec) {
+        $key = ((int) $rec['user_id']) . ':' . ((int) $rec['location_id']);
+        if ($rec['created_at'] < $monthStart) {
+            $preRecords[$key] = $rec;
+        } else {
+            $inPeriodRecords[$key][] = $rec;
+        }
+    }
+
+    $invStmt = $db->prepare("SELECT id, location_id, total, created_at FROM invoices WHERE status = 'completed' AND created_at >= ? AND created_at <= ? ORDER BY created_at ASC, id ASC");
+    $invStmt->execute([$monthStart, $periodEndStr]);
+    $invoicesByLoc = [];
+    foreach ($invStmt->fetchAll() as $inv) {
+        $invoicesByLoc[(int) $inv['location_id']][] = $inv;
+    }
+
+    // Pre-warm tiers static cache
+    target_commission_tiers(true);
+
     $adjustmentsByUser = [];
     foreach (payroll_adjustments_for_month($month) as $adjustment) {
         $adjustmentsByUser[(int) $adjustment['user_id']][] = $adjustment;
@@ -4912,11 +5235,58 @@ function payroll_rows_for_month(string $month): array
 
     foreach ($employees as $employee) {
         $employeeId = (int) $employee['id'];
-        $daysStmt->execute([(int) $employee['id'], $month]);
-        $delaysStmt->execute([(int) $employee['id'], $month]);
-        $targetCommissionSummary = employee_target_commission_for_period($employeeId, $fromDate, $toDate);
-        $attendedSales = (float) $targetCommissionSummary['attended_sales'];
-        $commissionCalculated = (float) $targetCommissionSummary['target_commission'];
+        $empLocId = (int) ($employee['location_id'] ?? 0);
+        $key = $employeeId . ':' . $empLocId;
+
+        $records = [];
+        if (isset($preRecords[$key])) {
+            $records[] = $preRecords[$key];
+        }
+        if (!empty($inPeriodRecords[$key])) {
+            foreach ($inPeriodRecords[$key] as $rec) {
+                $records[] = $rec;
+            }
+        }
+        $intervals = compute_attendance_intervals_from_records($employeeId, $records, $periodStart, $periodEnd);
+        $intervalsByDate = [];
+        foreach ($intervals as $interval) {
+            $date = substr($interval['check_in'], 0, 10);
+            $intervalsByDate[$date][] = $interval;
+        }
+        ksort($intervalsByDate);
+
+        $attendedSales = 0.0;
+        $commissionCalculated = 0.0;
+        $dailyRows = [];
+        foreach ($intervalsByDate as $date => $dayIntervals) {
+            $daySales = 0.0;
+            $seenInvoices = [];
+            foreach ($dayIntervals as $interval) {
+                $locInvoices = $invoicesByLoc[(int) $interval['location_id']] ?? [];
+                foreach ($locInvoices as $inv) {
+                    if ($inv['created_at'] < $interval['check_in']) {
+                        continue;
+                    }
+                    if ($inv['created_at'] > $interval['check_out']) {
+                        break;
+                    }
+                    $invId = (int) $inv['id'];
+                    if (!isset($seenInvoices[$invId])) {
+                        $seenInvoices[$invId] = true;
+                        $daySales += (float) $inv['total'];
+                    }
+                }
+            }
+            $dailyCommission = commission_for_sales($daySales);
+            $attendedSales += $daySales;
+            $commissionCalculated += $dailyCommission;
+            $dailyRows[] = [
+                'date' => $date,
+                'attended_sales' => $daySales,
+                'target_commission' => $dailyCommission,
+            ];
+        }
+
         $adjustments = $adjustmentsByUser[$employeeId] ?? [];
         $additionsCalculated = 0.0;
         $deductionsCalculated = 0.0;
@@ -4933,8 +5303,8 @@ function payroll_rows_for_month(string $month): array
         $deductionsFinal = $override !== null && $override['deductions_total'] !== null ? (float) $override['deductions_total'] : $deductionsCalculated;
         $rows[] = [
             'user' => $employee,
-            'days_present' => (int) $daysStmt->fetchColumn(),
-            'delays' => (int) $delaysStmt->fetchColumn(),
+            'days_present' => $attStatsByUser[$employeeId]['days_present'] ?? 0,
+            'delays' => $attStatsByUser[$employeeId]['delays'] ?? 0,
             'attended_sales' => $attendedSales,
             'target_commission' => $commissionFinal,
             'commission_calculated' => $commissionCalculated,
@@ -4945,8 +5315,8 @@ function payroll_rows_for_month(string $month): array
             'deductions_final' => $deductionsFinal,
             'adjustments' => $adjustments,
             'override' => $override,
-            'target_commission_daily_rows' => $targetCommissionSummary['daily_rows'],
-            'daily_rows' => $targetCommissionSummary['daily_rows'],
+            'target_commission_daily_rows' => $dailyRows,
+            'daily_rows' => $dailyRows,
             'total_payout' => (float) $employee['basic_salary'] + $commissionFinal + $additionsFinal - $deductionsFinal,
         ];
     }
@@ -5466,161 +5836,179 @@ function supplier_invoice_rows(?int $supplierId = null): array
     return $stmt->fetchAll();
 }
 
-function report_stats(array $filters = []): array
+function report_stats(array $filters = [], ?string $onlyTab = null): array
 {
     $db = pdo();
     $startDate = !empty($filters['start_date']) ? $filters['start_date'] . ' 00:00:00' : null;
     $endDate = !empty($filters['end_date']) ? $filters['end_date'] . ' 23:59:59' : null;
     $locationId = !empty($filters['location_id']) ? (int) $filters['location_id'] : null;
 
-    // 1. Sales by Location
-    $sqlLocation = "SELECT l.name, COALESCE(SUM(i.total), 0) AS total 
-                    FROM locations l 
-                    LEFT JOIN invoices i ON i.location_id = l.id";
-    $locParams = [];
-    $locJoinWhere = [];
-    if ($startDate) {
-        $locJoinWhere[] = "i.created_at >= ?";
-        $locParams[] = $startDate;
+    $salesByLocation = [];
+    if ($onlyTab === null || $onlyTab === 'sales_by_location') {
+        // 1. Sales by Location
+        $sqlLocation = "SELECT l.name, COALESCE(SUM(i.total), 0) AS total 
+                        FROM locations l 
+                        LEFT JOIN invoices i ON i.location_id = l.id";
+        $locParams = [];
+        $locJoinWhere = [];
+        if ($startDate) {
+            $locJoinWhere[] = "i.created_at >= ?";
+            $locParams[] = $startDate;
+        }
+        if ($endDate) {
+            $locJoinWhere[] = "i.created_at <= ?";
+            $locParams[] = $endDate;
+        }
+        if ($locationId) {
+            $locJoinWhere[] = "i.location_id = ?";
+            $locParams[] = $locationId;
+        }
+        if ($locJoinWhere) {
+            $sqlLocation .= " AND " . implode(" AND ", $locJoinWhere);
+        }
+        if ($locationId) {
+            $sqlLocation .= " WHERE l.id = ?";
+            $locParams[] = $locationId;
+        }
+        $sqlLocation .= " GROUP BY l.id ORDER BY l.id";
+        $stmtLoc = $db->prepare($sqlLocation);
+        $stmtLoc->execute($locParams);
+        $salesByLocation = $stmtLoc->fetchAll();
     }
-    if ($endDate) {
-        $locJoinWhere[] = "i.created_at <= ?";
-        $locParams[] = $endDate;
-    }
-    if ($locationId) {
-        $locJoinWhere[] = "i.location_id = ?";
-        $locParams[] = $locationId;
-    }
-    if ($locJoinWhere) {
-        $sqlLocation .= " AND " . implode(" AND ", $locJoinWhere);
-    }
-    if ($locationId) {
-        $sqlLocation .= " WHERE l.id = ?";
-        $locParams[] = $locationId;
-    }
-    $sqlLocation .= " GROUP BY l.id ORDER BY l.id";
-    $stmtLoc = $db->prepare($sqlLocation);
-    $stmtLoc->execute($locParams);
-    $salesByLocation = $stmtLoc->fetchAll();
 
-    // 2. Sales by Payment
-    $sqlPayment = "SELECT p.method, COALESCE(SUM(p.amount), 0) AS total 
-                   FROM payments p 
-                   LEFT JOIN invoices i ON i.id = p.invoice_id";
-    $payWhere = " WHERE 1=1";
-    $payParams = [];
-    if ($startDate) {
-        $payWhere .= " AND p.created_at >= ?";
-        $payParams[] = $startDate;
+    $salesByPayment = [];
+    if ($onlyTab === null || $onlyTab === 'sales_by_payment') {
+        // 2. Sales by Payment
+        $sqlPayment = "SELECT p.method, COALESCE(SUM(p.amount), 0) AS total 
+                       FROM payments p 
+                       LEFT JOIN invoices i ON i.id = p.invoice_id";
+        $payWhere = " WHERE 1=1";
+        $payParams = [];
+        if ($startDate) {
+            $payWhere .= " AND p.created_at >= ?";
+            $payParams[] = $startDate;
+        }
+        if ($endDate) {
+            $payWhere .= " AND p.created_at <= ?";
+            $payParams[] = $endDate;
+        }
+        if ($locationId) {
+            $payWhere .= " AND i.location_id = ?";
+            $payParams[] = $locationId;
+        }
+        $sqlPayment .= $payWhere . " GROUP BY p.method";
+        $stmtPay = $db->prepare($sqlPayment);
+        $stmtPay->execute($payParams);
+        $salesByPayment = $stmtPay->fetchAll();
     }
-    if ($endDate) {
-        $payWhere .= " AND p.created_at <= ?";
-        $payParams[] = $endDate;
-    }
-    if ($locationId) {
-        $payWhere .= " AND i.location_id = ?";
-        $payParams[] = $locationId;
-    }
-    $sqlPayment .= $payWhere . " GROUP BY p.method";
-    $stmtPay = $db->prepare($sqlPayment);
-    $stmtPay->execute($payParams);
-    $salesByPayment = $stmtPay->fetchAll();
 
-    // 3. Sales by User
-    $sqlUser = "SELECT u.name, COALESCE(SUM(i.total), 0) AS total, COUNT(i.id) AS invoices_count 
-                FROM users u 
-                LEFT JOIN invoices i ON i.user_id = u.id";
-    $userParams = [];
-    $userJoinWhere = [];
-    if ($startDate) {
-        $userJoinWhere[] = "i.created_at >= ?";
-        $userParams[] = $startDate;
+    $salesByUser = [];
+    if ($onlyTab === null || $onlyTab === 'sales_by_user') {
+        // 3. Sales by User
+        $sqlUser = "SELECT u.name, COALESCE(SUM(i.total), 0) AS total, COUNT(i.id) AS invoices_count 
+                    FROM users u 
+                    LEFT JOIN invoices i ON i.user_id = u.id";
+        $userParams = [];
+        $userJoinWhere = [];
+        if ($startDate) {
+            $userJoinWhere[] = "i.created_at >= ?";
+            $userParams[] = $startDate;
+        }
+        if ($endDate) {
+            $userJoinWhere[] = "i.created_at <= ?";
+            $userParams[] = $endDate;
+        }
+        if ($locationId) {
+            $userJoinWhere[] = "i.location_id = ?";
+            $userParams[] = $locationId;
+        }
+        if ($userJoinWhere) {
+            $sqlUser .= " AND " . implode(" AND ", $userJoinWhere);
+        }
+        if ($locationId) {
+            $sqlUser .= " WHERE u.location_id = ?";
+            $userParams[] = $locationId;
+        }
+        $sqlUser .= " GROUP BY u.id ORDER BY total DESC";
+        $stmtUser = $db->prepare($sqlUser);
+        $stmtUser->execute($userParams);
+        $salesByUser = $stmtUser->fetchAll();
     }
-    if ($endDate) {
-        $userJoinWhere[] = "i.created_at <= ?";
-        $userParams[] = $endDate;
-    }
-    if ($locationId) {
-        $userJoinWhere[] = "i.location_id = ?";
-        $userParams[] = $locationId;
-    }
-    if ($userJoinWhere) {
-        $sqlUser .= " AND " . implode(" AND ", $userJoinWhere);
-    }
-    if ($locationId) {
-        $sqlUser .= " WHERE u.location_id = ?";
-        $userParams[] = $locationId;
-    }
-    $sqlUser .= " GROUP BY u.id ORDER BY total DESC";
-    $stmtUser = $db->prepare($sqlUser);
-    $stmtUser->execute($userParams);
-    $salesByUser = $stmtUser->fetchAll();
 
-    // 4. Top Products
-    $sqlTop = "SELECT l.description, SUM(l.quantity) AS qty_sold, SUM(l.line_total) AS total 
-               FROM invoice_lines l 
-               JOIN invoices i ON i.id = l.invoice_id";
-    $topWhere = " WHERE 1=1";
-    $topParams = [];
-    if ($startDate) {
-        $topWhere .= " AND i.created_at >= ?";
-        $topParams[] = $startDate;
+    $topProducts = [];
+    if ($onlyTab === null || $onlyTab === 'top_products') {
+        // 4. Top Products
+        $sqlTop = "SELECT l.description, SUM(l.quantity) AS qty_sold, SUM(l.line_total) AS total 
+                   FROM invoice_lines l 
+                   JOIN invoices i ON i.id = l.invoice_id";
+        $topWhere = " WHERE 1=1";
+        $topParams = [];
+        if ($startDate) {
+            $topWhere .= " AND i.created_at >= ?";
+            $topParams[] = $startDate;
+        }
+        if ($endDate) {
+            $topWhere .= " AND i.created_at <= ?";
+            $topParams[] = $endDate;
+        }
+        if ($locationId) {
+            $topWhere .= " AND i.location_id = ?";
+            $topParams[] = $locationId;
+        }
+        $sqlTop .= $topWhere . " GROUP BY l.description ORDER BY total DESC LIMIT 5";
+        $stmtTop = $db->prepare($sqlTop);
+        $stmtTop->execute($topParams);
+        $topProducts = $stmtTop->fetchAll();
     }
-    if ($endDate) {
-        $topWhere .= " AND i.created_at <= ?";
-        $topParams[] = $endDate;
-    }
-    if ($locationId) {
-        $topWhere .= " AND i.location_id = ?";
-        $topParams[] = $locationId;
-    }
-    $sqlTop .= $topWhere . " GROUP BY l.description ORDER BY total DESC LIMIT 5";
-    $stmtTop = $db->prepare($sqlTop);
-    $stmtTop->execute($topParams);
-    $topProducts = $stmtTop->fetchAll();
 
-    // 5. Perfume Usage
-    $sqlUsage = "SELECT p.name, SUM(c.quantity) AS grams 
-                 FROM invoice_line_components c 
-                 JOIN products p ON p.id = c.component_product_id 
-                 JOIN invoice_lines l ON l.id = c.invoice_line_id 
-                 JOIN invoices i ON i.id = l.invoice_id";
-    $useWhere = " WHERE p.type = 'perfume_gram'";
-    $useParams = [];
-    if ($startDate) {
-        $useWhere .= " AND i.created_at >= ?";
-        $useParams[] = $startDate;
+    $perfumeUsage = [];
+    if ($onlyTab === null || $onlyTab === 'perfume_usage') {
+        // 5. Perfume Usage
+        $sqlUsage = "SELECT p.name, SUM(c.quantity) AS grams 
+                     FROM invoice_line_components c 
+                     JOIN products p ON p.id = c.component_product_id 
+                     JOIN invoice_lines l ON l.id = c.invoice_line_id 
+                     JOIN invoices i ON i.id = l.invoice_id";
+        $useWhere = " WHERE p.type = 'perfume_gram'";
+        $useParams = [];
+        if ($startDate) {
+            $useWhere .= " AND i.created_at >= ?";
+            $useParams[] = $startDate;
+        }
+        if ($endDate) {
+            $useWhere .= " AND i.created_at <= ?";
+            $useParams[] = $endDate;
+        }
+        if ($locationId) {
+            $useWhere .= " AND i.location_id = ?";
+            $useParams[] = $locationId;
+        }
+        $sqlUsage .= $useWhere . " GROUP BY p.id ORDER BY grams DESC";
+        $stmtUsage = $db->prepare($sqlUsage);
+        $stmtUsage->execute($useParams);
+        $perfumeUsage = $stmtUsage->fetchAll();
     }
-    if ($endDate) {
-        $useWhere .= " AND i.created_at <= ?";
-        $useParams[] = $endDate;
-    }
-    if ($locationId) {
-        $useWhere .= " AND i.location_id = ?";
-        $useParams[] = $locationId;
-    }
-    $sqlUsage .= $useWhere . " GROUP BY p.id ORDER BY grams DESC";
-    $stmtUsage = $db->prepare($sqlUsage);
-    $stmtUsage->execute($useParams);
-    $perfumeUsage = $stmtUsage->fetchAll();
 
-    // 6. New Customers
-    $sqlCust = "SELECT name AS 'اسم العميل', phone AS 'الهاتف', source AS 'المصدر', DATE_FORMAT(created_at, '%Y-%m-%d %H:%i') AS 'تاريخ التسجيل' 
-                FROM customers";
-    $custWhere = " WHERE is_active = 1";
-    $custParams = [];
-    if ($startDate) {
-        $custWhere .= " AND created_at >= ?";
-        $custParams[] = $startDate;
+    $newCustomers = [];
+    if ($onlyTab === null || $onlyTab === 'new_customers') {
+        // 6. New Customers
+        $sqlCust = "SELECT name AS 'اسم العميل', phone AS 'الهاتف', source AS 'المصدر', DATE_FORMAT(created_at, '%Y-%m-%d %H:%i') AS 'تاريخ التسجيل' 
+                    FROM customers";
+        $custWhere = " WHERE is_active = 1";
+        $custParams = [];
+        if ($startDate) {
+            $custWhere .= " AND created_at >= ?";
+            $custParams[] = $startDate;
+        }
+        if ($endDate) {
+            $custWhere .= " AND created_at <= ?";
+            $custParams[] = $endDate;
+        }
+        $sqlCust .= $custWhere . " ORDER BY created_at DESC LIMIT 10";
+        $stmtCust = $db->prepare($sqlCust);
+        $stmtCust->execute($custParams);
+        $newCustomers = $stmtCust->fetchAll();
     }
-    if ($endDate) {
-        $custWhere .= " AND created_at <= ?";
-        $custParams[] = $endDate;
-    }
-    $sqlCust .= $custWhere . " ORDER BY created_at DESC LIMIT 10";
-    $stmtCust = $db->prepare($sqlCust);
-    $stmtCust->execute($custParams);
-    $newCustomers = $stmtCust->fetchAll();
 
     return [
         'sales_by_location' => $salesByLocation,
@@ -5634,7 +6022,7 @@ function report_stats(array $filters = []): array
 
 function report_rows(string $key, array $filters = []): array
 {
-    $reports = report_stats($filters);
+    $reports = report_stats($filters, $key);
     return $reports[$key] ?? [];
 }
 
@@ -5679,19 +6067,13 @@ function search_invoices(array $filters): array
             FROM invoices i 
             JOIN locations l ON l.id = i.location_id 
             JOIN users u ON u.id = i.user_id 
-            LEFT JOIN customers c ON c.id = i.customer_id ';
-
-    // payment_method requires a subquery join on payments table
-    if (!empty($filters['payment_method'])) {
-        $sql .= ' INNER JOIN payments pm ON pm.invoice_id = i.id AND pm.method = ? ';
-    }
-
-    $sql .= ' WHERE 1=1';
+            LEFT JOIN customers c ON c.id = i.customer_id 
+            WHERE 1=1';
     $params = [];
 
-    // inject payment_method param early (it was added to FROM clause)
     if (!empty($filters['payment_method'])) {
-        array_unshift($params, $filters['payment_method']);
+        $sql .= ' AND EXISTS (SELECT 1 FROM payments pm WHERE pm.invoice_id = i.id AND pm.method = ?)';
+        $params[] = $filters['payment_method'];
     }
 
     if (!empty($filters['location_id'])) {
@@ -5733,7 +6115,7 @@ function search_invoices(array $filters): array
         $params[] = $userLocationId;
     }
 
-    $sql .= ' GROUP BY i.id ORDER BY i.created_at DESC, i.id DESC LIMIT 200';
+    $sql .= ' ORDER BY i.created_at DESC, i.id DESC LIMIT 200';
     $stmt = $db->prepare($sql);
     $stmt->execute($params);
     return $stmt->fetchAll();
@@ -5762,6 +6144,26 @@ function invoice_components_rows(int $lineId): array
         WHERE c.invoice_line_id = ? ORDER BY c.id");
     $stmt->execute([$lineId]);
     return $stmt->fetchAll();
+}
+
+function invoice_components_by_lines(array $lineIds): array
+{
+    $ids = array_values(array_unique(array_filter(array_map('intval', $lineIds), static fn(int $id): bool => $id > 0)));
+    if (empty($ids)) {
+        return [];
+    }
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = pdo()->prepare("SELECT c.*, p.name AS product_name, p.unit, b.size_ml 
+        FROM invoice_line_components c 
+        JOIN products p ON p.id = c.component_product_id 
+        LEFT JOIN product_bottle_details b ON b.product_id = p.id 
+        WHERE c.invoice_line_id IN ({$placeholders}) ORDER BY c.invoice_line_id ASC, c.id ASC");
+    $stmt->execute($ids);
+    $grouped = [];
+    foreach ($stmt->fetchAll() as $row) {
+        $grouped[(int) $row['invoice_line_id']][] = $row;
+    }
+    return $grouped;
 }
 
 function invoice_payments_rows(int $invoiceId): array
@@ -6007,68 +6409,61 @@ function dashboard_shift_location_sales(?int $locationId = null): array
 function dashboard_stats(?int $locationId = null): array
 {
     $db = pdo();
-    $params = [];
-    $customerLocationJoin = ' LEFT JOIN (
-        SELECT customer_id, MIN(location_id) AS location_id
-        FROM invoices
-        WHERE customer_id IS NOT NULL AND location_id IS NOT NULL
-        GROUP BY customer_id
-    ) derived ON derived.customer_id = c.id';
-    $effectiveCustomerLocation = 'COALESCE(c.location_id, derived.location_id)';
-    
-    $todaySalesQuery = 'SELECT COALESCE(SUM(total), 0) FROM invoices WHERE created_at >= CURDATE() AND created_at < CURDATE() + INTERVAL 1 DAY';
-    $todayInvoicesQuery = 'SELECT COUNT(*) FROM invoices WHERE created_at >= CURDATE() AND created_at < CURDATE() + INTERVAL 1 DAY';
-    $todayCustomersQuery = 'SELECT COUNT(*) FROM customers c' . $customerLocationJoin . ' WHERE c.is_active = 1 AND c.created_at >= CURDATE() AND c.created_at < CURDATE() + INTERVAL 1 DAY';
-    $totalCustomersQuery = 'SELECT COUNT(*) FROM customers c' . $customerLocationJoin . ' WHERE c.is_active = 1';
-    $openDebtsQuery = "SELECT COALESCE(SUM(remaining_amount), 0) FROM customer_debts WHERE status = 'open'";
-    $monthExpensesQuery = "SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE DATE_FORMAT(expense_date, '%Y-%m') = DATE_FORMAT(CURDATE(), '%Y-%m')";
-    $lowStockCountQuery = 'SELECT COUNT(*) FROM inventory_balances ib JOIN products p ON p.id = ib.product_id WHERE p.min_stock > 0 AND ib.quantity <= p.min_stock';
+    $params = $locationId !== null ? [$locationId] : [];
 
+    // 1. Combined today sales + invoices count
+    $invQuery = 'SELECT COALESCE(SUM(total), 0) AS today_sales, COUNT(*) AS today_invoices FROM invoices WHERE created_at >= CURDATE() AND created_at < CURDATE() + INTERVAL 1 DAY';
     if ($locationId !== null) {
-        $todaySalesQuery .= ' AND location_id = ?';
-        $todayInvoicesQuery .= ' AND location_id = ?';
-        $todayCustomersQuery .= ' AND ' . $effectiveCustomerLocation . ' = ?';
-        $totalCustomersQuery .= ' AND ' . $effectiveCustomerLocation . ' = ?';
-        $openDebtsQuery = "SELECT COALESCE(SUM(d.remaining_amount), 0) FROM customer_debts d LEFT JOIN invoices i ON i.id = d.invoice_id WHERE d.status = 'open' AND COALESCE(d.location_id, i.location_id) = ?";
-        $monthExpensesQuery .= ' AND location_id = ?';
-        $lowStockCountQuery .= ' AND ib.location_id = ?';
-        
-        $params = [$locationId];
+        $invQuery .= ' AND location_id = ?';
     }
+    $invStmt = $db->prepare($invQuery);
+    $invStmt->execute($params);
+    $invStats = $invStmt->fetch() ?: ['today_sales' => 0, 'today_invoices' => 0];
 
-    $todaySalesStmt = $db->prepare($todaySalesQuery);
-    $todaySalesStmt->execute($params);
-    $todaySales = (float) $todaySalesStmt->fetchColumn();
+    // 2. Combined customers stats (skip expensive derived join when unfiltered)
+    $custSql = 'SELECT COUNT(*) AS total_customers, SUM(CASE WHEN c.created_at >= CURDATE() AND c.created_at < CURDATE() + INTERVAL 1 DAY THEN 1 ELSE 0 END) AS today_customers FROM customers c';
+    if ($locationId !== null) {
+        $custSql .= ' LEFT JOIN (SELECT customer_id, MIN(location_id) AS location_id FROM invoices WHERE customer_id IS NOT NULL AND location_id IS NOT NULL GROUP BY customer_id) derived ON derived.customer_id = c.id WHERE c.is_active = 1 AND COALESCE(c.location_id, derived.location_id) = ?';
+    } else {
+        $custSql .= ' WHERE c.is_active = 1';
+    }
+    $custStmt = $db->prepare($custSql);
+    $custStmt->execute($params);
+    $custStats = $custStmt->fetch() ?: ['total_customers' => 0, 'today_customers' => 0];
 
-    $todayInvoicesStmt = $db->prepare($todayInvoicesQuery);
-    $todayInvoicesStmt->execute($params);
-    $todayInvoices = (int) $todayInvoicesStmt->fetchColumn();
-
-    $todayCustomersStmt = $db->prepare($todayCustomersQuery);
-    $todayCustomersStmt->execute($params);
-    $todayCustomers = (int) $todayCustomersStmt->fetchColumn();
-
-    $totalCustomersStmt = $db->prepare($totalCustomersQuery);
-    $totalCustomersStmt->execute($params);
-    $totalCustomers = (int) $totalCustomersStmt->fetchColumn();
-
+    // 3. Open debts
+    if ($locationId !== null) {
+        $openDebtsQuery = "SELECT COALESCE(SUM(d.remaining_amount), 0) FROM customer_debts d LEFT JOIN invoices i ON i.id = d.invoice_id WHERE d.status = 'open' AND COALESCE(d.location_id, i.location_id) = ?";
+    } else {
+        $openDebtsQuery = "SELECT COALESCE(SUM(remaining_amount), 0) FROM customer_debts WHERE status = 'open'";
+    }
     $openDebtsStmt = $db->prepare($openDebtsQuery);
     $openDebtsStmt->execute($params);
     $openDebts = (float) $openDebtsStmt->fetchColumn();
 
+    // 4. Sargable month expenses
+    $monthExpensesQuery = "SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE expense_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01') AND expense_date < DATE_FORMAT(CURDATE() + INTERVAL 1 MONTH, '%Y-%m-01')";
+    if ($locationId !== null) {
+        $monthExpensesQuery .= ' AND location_id = ?';
+    }
     $monthExpensesStmt = $db->prepare($monthExpensesQuery);
     $monthExpensesStmt->execute($params);
     $monthExpenses = (float) $monthExpensesStmt->fetchColumn();
 
+    // 5. Low stock count
+    $lowStockCountQuery = 'SELECT COUNT(*) FROM inventory_balances ib JOIN products p ON p.id = ib.product_id WHERE p.min_stock > 0 AND ib.quantity <= p.min_stock';
+    if ($locationId !== null) {
+        $lowStockCountQuery .= ' AND ib.location_id = ?';
+    }
     $lowStockCountStmt = $db->prepare($lowStockCountQuery);
     $lowStockCountStmt->execute($params);
     $lowStockCount = (int) $lowStockCountStmt->fetchColumn();
 
     return [
-        'today_sales' => $todaySales,
-        'today_invoices' => $todayInvoices,
-        'today_customers' => $todayCustomers,
-        'customers' => $totalCustomers,
+        'today_sales' => (float) ($invStats['today_sales'] ?? 0),
+        'today_invoices' => (int) ($invStats['today_invoices'] ?? 0),
+        'today_customers' => (int) ($custStats['today_customers'] ?? 0),
+        'customers' => (int) ($custStats['total_customers'] ?? 0),
         'open_debts' => $openDebts,
         'month_expenses' => $monthExpenses,
         'low_stock_count' => $lowStockCount,
@@ -6605,19 +7000,7 @@ function all_wasted_products(?int $locationId = null): array
 {
     $db = pdo();
     try {
-        $db->exec("CREATE TABLE IF NOT EXISTS wasted_products (
-            id INT AUTO_INCREMENT PRIMARY KEY, 
-            location_id INT NOT NULL, 
-            product_id INT NOT NULL, 
-            quantity DECIMAL(14,3) NOT NULL, 
-            reason VARCHAR(255) NULL, 
-            created_by INT NOT NULL, 
-            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-    } catch (Throwable $e) {}
-
-    try {
-        $sql = 'SELECT w.*, p.name AS product_name, l.name AS location_name, u.name AS user_name 
+        $sql = 'SELECT w.*, p.name AS product_name, p.type AS product_type, l.name AS location_name, u.name AS user_name 
                 FROM wasted_products w 
                 LEFT JOIN products p ON p.id = w.product_id 
                 LEFT JOIN locations l ON l.id = w.location_id 
@@ -6639,17 +7022,6 @@ function all_wasted_products(?int $locationId = null): array
 function add_wasted_product(array $data, int $userId): void
 {
     $db = pdo();
-    try {
-        $db->exec("CREATE TABLE IF NOT EXISTS wasted_products (
-            id INT AUTO_INCREMENT PRIMARY KEY, 
-            location_id INT NOT NULL, 
-            product_id INT NOT NULL, 
-            quantity DECIMAL(14,3) NOT NULL, 
-            reason VARCHAR(255) NULL, 
-            created_by INT NOT NULL, 
-            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-    } catch (Throwable $e) {}
 
     $db->beginTransaction();
     try {
@@ -6746,23 +7118,41 @@ function manager_auto_collection_source_id(string $date, int $locationId): int
 
 function sync_manager_auto_collections(?string $date = null, ?int $locationId = null): void
 {
-    $db = pdo();
     $date = $date ?: date('Y-m-d');
+    sync_manager_auto_collections_dates([$date], $locationId);
+}
+
+function sync_manager_auto_collections_dates(array $dates, ?int $locationId = null): void
+{
+    $dates = array_values(array_unique(array_filter(array_map('strval', $dates))));
+    if (empty($dates)) {
+        return;
+    }
+    sort($dates);
+    $db = pdo();
     $locationWhere = $locationId !== null ? ' AND i.location_id = ?' : '';
-    $params = [$date];
+
+    // Contiguous fast path vs discrete dates
+    $minDate = $dates[0];
+    $maxDate = $dates[count($dates) - 1];
+    $params = [$minDate . ' 00:00:00', $maxDate . ' 23:59:59'];
     if ($locationId !== null) {
         $params[] = $locationId;
     }
 
-    $stmt = $db->prepare('SELECT i.location_id, p.method, COALESCE(SUM(p.amount), 0) AS total
+    $stmt = $db->prepare('SELECT DATE(p.created_at) AS pay_date, i.location_id, p.method, COALESCE(SUM(p.amount), 0) AS total
                           FROM payments p
                           JOIN invoices i ON i.id = p.invoice_id
                           WHERE p.method IN ("instapay", "vodafone_cash")
-                            AND DATE(p.created_at) = ?' . $locationWhere . '
-                          GROUP BY i.location_id, p.method');
+                            AND p.created_at >= ? AND p.created_at <= ?' . $locationWhere . '
+                          GROUP BY DATE(p.created_at), i.location_id, p.method');
     $stmt->execute($params);
     $rows = $stmt->fetchAll();
+    if (empty($rows)) {
+        return;
+    }
 
+    $allowedDates = array_flip($dates);
     $upsert = $db->prepare('INSERT INTO manager_collections
                             (collection_number, location_id, method, source_type, source_id, amount, collection_date, status, created_by)
                             VALUES (?, ?, ?, "auto_payment", ?, ?, ?, "pending", NULL)
@@ -6771,14 +7161,18 @@ function sync_manager_auto_collections(?string $date = null, ?int $locationId = 
                                 collection_date = VALUES(collection_date),
                                 location_id = VALUES(location_id)');
     foreach ($rows as $row) {
+        $payDate = (string) $row['pay_date'];
+        if (!isset($allowedDates[$payDate])) {
+            continue;
+        }
         $locId = (int) $row['location_id'];
         $upsert->execute([
             generate_collection_number(),
             $locId,
             (string) $row['method'],
-            manager_auto_collection_source_id($date, $locId),
+            manager_auto_collection_source_id($payDate, $locId),
             (float) $row['total'],
-            $date,
+            $payDate,
         ]);
     }
 }
@@ -7144,12 +7538,12 @@ function financial_ledger_rows(array $filters = []): array
         $params = [];
 
         if (!empty($filters['date_from'])) {
-            $sql .= ' AND DATE(' . $columns['date'] . ') >= ?';
-            $params[] = $filters['date_from'];
+            $sql .= ' AND ' . $columns['date'] . ' >= ?';
+            $params[] = $filters['date_from'] . ' 00:00:00';
         }
         if (!empty($filters['date_to'])) {
-            $sql .= ' AND DATE(' . $columns['date'] . ') <= ?';
-            $params[] = $filters['date_to'];
+            $sql .= ' AND ' . $columns['date'] . ' <= ?';
+            $params[] = $filters['date_to'] . ' 23:59:59';
         }
         if (!empty($filters['location_id'])) {
             $sql .= ' AND ' . $columns['location'] . ' = ?';
@@ -7252,9 +7646,9 @@ function financial_ledger_rows(array $filters = []): array
 }
 
 
-function financial_ledger_summary(array $filters = []): array
+function financial_ledger_summary(array $filters = [], ?array $precomputedRows = null): array
 {
-    $rows = financial_ledger_rows($filters);
+    $rows = $precomputedRows !== null ? $precomputedRows : financial_ledger_rows($filters);
     
     $totalIn = 0;
     $totalOut = 0;
@@ -7296,7 +7690,6 @@ function send_whatsapp_message(string $phone, string $message, bool $attachLogo 
     }
     $endpoints[] = 'https://erp.transyshub.tech/api/send-message';
     $endpoints[] = 'http://127.0.0.1:3002/api/send-message';
-    $endpoints[] = 'http://localhost:3002/api/send-message';
     $endpoints = array_values(array_unique($endpoints));
 
     $payloadData = [
@@ -7338,8 +7731,9 @@ function send_whatsapp_message(string $phone, string $message, bool $attachLogo 
         curl_setopt($ch, CURLOPT_POST, true);
         curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
         curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json; charset=utf-8']);
-        curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
-        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, min(4, $timeout));
+        curl_setopt($ch, CURLOPT_TIMEOUT, min(4, $timeout));
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, min(2, $timeout));
+        curl_setopt($ch, CURLOPT_NOSIGNAL, true);
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
         curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
@@ -7848,10 +8242,18 @@ function send_single_queued_survey(int $surveyQueueId): array
 function get_survey_stats(): array
 {
     $db = pdo();
-    $totalSent = (int)$db->query("SELECT COUNT(*) FROM customer_survey_queue WHERE status = 'sent'")->fetchColumn();
-    $pendingCount = (int)$db->query("SELECT COUNT(*) FROM customer_survey_queue WHERE status = 'pending'")->fetchColumn();
-    $satisfiedCount = (int)$db->query("SELECT COUNT(*) FROM customer_survey_queue WHERE rating = 'satisfied'")->fetchColumn();
-    $unsatisfiedCount = (int)$db->query("SELECT COUNT(*) FROM customer_survey_queue WHERE rating = 'unsatisfied'")->fetchColumn();
+    $row = $db->query("
+        SELECT
+            SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS total_sent,
+            SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending_count,
+            SUM(CASE WHEN rating = 'satisfied' THEN 1 ELSE 0 END) AS satisfied_count,
+            SUM(CASE WHEN rating = 'unsatisfied' THEN 1 ELSE 0 END) AS unsatisfied_count
+        FROM customer_survey_queue
+    ")->fetch() ?: [];
+    $totalSent = (int)($row['total_sent'] ?? 0);
+    $pendingCount = (int)($row['pending_count'] ?? 0);
+    $satisfiedCount = (int)($row['satisfied_count'] ?? 0);
+    $unsatisfiedCount = (int)($row['unsatisfied_count'] ?? 0);
     $totalRated = $satisfiedCount + $unsatisfiedCount;
     $satisfactionRate = $totalRated > 0 ? round(($satisfiedCount / $totalRated) * 100, 1) : 100.0;
 
@@ -8149,6 +8551,70 @@ function find_offer_with_items(int $id): ?array
     return $offer;
 }
 
+function find_offers_with_items(array $offers): array
+{
+    if (empty($offers)) {
+        return [];
+    }
+    $db = pdo();
+    $offerIds = array_values(array_unique(array_filter(array_map(static fn(array $o): int => (int) ($o['id'] ?? 0), $offers))));
+    if (empty($offerIds)) {
+        return [];
+    }
+    $ph = implode(',', array_fill(0, count($offerIds), '?'));
+    $stmtItems = $db->prepare("
+        SELECT oi.*, 
+               p.name AS product_name, p.sale_price AS product_price, p.type AS product_type,
+               b.name AS bottle_name, b.sale_price AS bottle_price, bd.size_ml AS bottle_size_ml
+        FROM offer_items oi
+        LEFT JOIN products p ON p.id = oi.product_id
+        LEFT JOIN products b ON b.id = oi.bottle_product_id
+        LEFT JOIN product_bottle_details bd ON bd.product_id = b.id
+        WHERE oi.offer_id IN ({$ph})
+        ORDER BY oi.offer_id ASC, oi.id ASC
+    ");
+    $stmtItems->execute($offerIds);
+    $allItems = $stmtItems->fetchAll();
+
+    $recipeItemIds = [];
+    foreach ($allItems as $it) {
+        if ($it['item_type'] === 'recipe') {
+            $recipeItemIds[] = (int) $it['id'];
+        }
+    }
+
+    $compByItem = [];
+    if (!empty($recipeItemIds)) {
+        $phComp = implode(',', array_fill(0, count($recipeItemIds), '?'));
+        $stmtComp = $db->prepare("
+            SELECT c.*, p.name AS perfume_name, p.sale_price, ppd.quality_grade, ppd.price_per_gram, ppd.perfume_family
+            FROM offer_item_components c
+            JOIN products p ON p.id = c.perfume_product_id
+            LEFT JOIN product_perfume_details ppd ON ppd.product_id = p.id
+            WHERE c.offer_item_id IN ({$phComp})
+            ORDER BY c.offer_item_id ASC, c.id ASC
+        ");
+        $stmtComp->execute($recipeItemIds);
+        foreach ($stmtComp->fetchAll() as $comp) {
+            $compByItem[(int) $comp['offer_item_id']][] = $comp;
+        }
+    }
+
+    $itemsByOffer = [];
+    foreach ($allItems as $it) {
+        $it['components'] = $it['item_type'] === 'recipe' ? ($compByItem[(int) $it['id']] ?? []) : [];
+        $itemsByOffer[(int) $it['offer_id']][] = $it;
+    }
+
+    $result = [];
+    foreach ($offers as $o) {
+        $oid = (int) $o['id'];
+        $o['items'] = $itemsByOffer[$oid] ?? [];
+        $result[$oid] = $o;
+    }
+    return $result;
+}
+
 function active_offers_for_pos(?int $locationId = null): array
 {
     $db = pdo();
@@ -8161,14 +8627,7 @@ function active_offers_for_pos(?int $locationId = null): array
         ORDER BY o.id DESC
     ");
     $offers = $stmt->fetchAll();
-    $result = [];
-    foreach ($offers as $o) {
-        $withItems = find_offer_with_items((int)$o['id']);
-        if ($withItems) {
-            $result[] = $withItems;
-        }
-    }
-    return $result;
+    return array_values(find_offers_with_items($offers));
 }
 
 function expiring_offers_rows(int $days = 3): array
@@ -8426,7 +8885,6 @@ function toggle_offer_status(int $id, ?int $userId = null): bool
  */
 function save_invoice_shipping(int $invoiceId, array $data, ?int $customerId = null): int
 {
-    ensure_schema_updates();
     $db = pdo();
 
     $recipientName = trim((string)($data['recipient_name'] ?? $data['customer_name'] ?? ''));
@@ -8498,7 +8956,6 @@ function save_invoice_shipping(int $invoiceId, array $data, ?int $customerId = n
  */
 function find_invoice_shipping(int $invoiceId): ?array
 {
-    ensure_schema_updates();
     $stmt = pdo()->prepare("SELECT * FROM invoice_shipping WHERE invoice_id = ? LIMIT 1");
     $stmt->execute([$invoiceId]);
     $row = $stmt->fetch();
@@ -8510,7 +8967,6 @@ function find_invoice_shipping(int $invoiceId): ?array
  */
 function find_shipping_order_by_barcode(string $query): ?array
 {
-    ensure_schema_updates();
     $q = trim($query);
     if ($q === '') {
         return null;
@@ -8588,7 +9044,6 @@ function find_shipping_order_by_barcode(string $query): ?array
  */
 function update_shipping_order_status(int $invoiceId, string $status, ?string $notes = null, ?int $userId = null): bool
 {
-    ensure_schema_updates();
     $valid = ['preparing', 'shipped', 'delivered', 'returned', 'cancelled'];
     if (!in_array($status, $valid, true)) {
         return false;
@@ -8639,7 +9094,6 @@ function update_shipping_order_status(int $invoiceId, string $status, ?string $n
  */
 function all_shipping_orders(array $filters = [], int $limit = 100): array
 {
-    ensure_schema_updates();
     $db = pdo();
 
     $where = [];
@@ -8662,13 +9116,13 @@ function all_shipping_orders(array $filters = [], int $limit = 100): array
     }
 
     if (!empty($filters['date_from'])) {
-        $where[] = "DATE(i.created_at) >= ?";
-        $params[] = $filters['date_from'];
+        $where[] = "i.created_at >= ?";
+        $params[] = $filters['date_from'] . ' 00:00:00';
     }
 
     if (!empty($filters['date_to'])) {
-        $where[] = "DATE(i.created_at) <= ?";
-        $params[] = $filters['date_to'];
+        $where[] = "i.created_at <= ?";
+        $params[] = $filters['date_to'] . ' 23:59:59';
     }
 
     $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
@@ -8722,20 +9176,43 @@ function get_replenishment_overview(array $filters = []): array
     }
 
     $locId = !empty($filters['location_id']) && $filters['location_id'] !== 'all' ? (int)$filters['location_id'] : null;
-    $locFilterSql = "";
+    $movLocWhere = "";
+    $movParams = [];
     if ($locId !== null) {
-        $locFilterSql = " AND im2.location_id = " . $locId;
+        $movLocWhere = " AND im.location_id = ?";
+        $movParams[] = $locId;
+    }
+
+    $status = trim((string)($filters['status'] ?? 'all'));
+    if ($status === 'replenished_recently') {
+        $where[] = "last_im.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)";
+    } elseif ($status === 'never_replenished') {
+        $where[] = "last_im.created_at IS NULL";
+    } elseif ($status === 'low_stock') {
+        $where[] = "(COALESCE(bal.warehouse_stock, 0) <= p.min_stock AND p.min_stock > 0)";
+    } elseif ($status === 'out_of_stock') {
+        $where[] = "COALESCE(bal.warehouse_stock, 0) <= 0";
+    }
+
+    if (!empty($filters['date_from'])) {
+        $where[] = "last_im.created_at >= ?";
+        $params[] = $filters['date_from'] . ' 00:00:00';
+    }
+    if (!empty($filters['date_to'])) {
+        $where[] = "last_im.created_at <= ?";
+        $params[] = $filters['date_to'] . ' 23:59:59';
     }
 
     $whereSql = implode(' AND ', $where);
+    $execParams = array_merge($movParams, $params);
 
     $sql = "SELECT p.id, p.name, p.barcode, p.sku, p.type, p.unit, p.sale_price, p.cost_price, p.min_stock,
                    d.perfume_family, d.quality_grade, d.price_per_gram,
                    b.size_ml,
-                   (SELECT COALESCE(SUM(ib.quantity), 0) FROM inventory_balances ib JOIN locations l ON l.id = ib.location_id WHERE ib.product_id = p.id AND l.type = 'warehouse') AS warehouse_stock,
-                   (SELECT COALESCE(SUM(ib.quantity), 0) FROM inventory_balances ib WHERE ib.product_id = p.id) AS total_stock,
-                   (SELECT COALESCE(SUM(im.quantity_delta), 0) FROM inventory_movements im WHERE im.product_id = p.id AND im.quantity_delta > 0 AND im.movement_type IN ('initial', 'manual_adjustment', 'transfer_in') {$locFilterSql}) AS total_added_qty,
-                   (SELECT COUNT(im.id) FROM inventory_movements im WHERE im.product_id = p.id AND im.quantity_delta > 0 AND im.movement_type IN ('initial', 'manual_adjustment', 'transfer_in') {$locFilterSql}) AS replenishment_count,
+                   COALESCE(bal.warehouse_stock, 0) AS warehouse_stock,
+                   COALESCE(bal.total_stock, 0) AS total_stock,
+                   COALESCE(mov.total_added_qty, 0) AS total_added_qty,
+                   COALESCE(mov.replenishment_count, 0) AS replenishment_count,
                    last_im.id AS last_movement_id,
                    last_im.created_at AS last_replenished_at,
                    last_im.quantity_delta AS last_replenished_qty,
@@ -8747,32 +9224,27 @@ function get_replenishment_overview(array $filters = []): array
             FROM products p
             LEFT JOIN product_perfume_details d ON d.product_id = p.id
             LEFT JOIN product_bottle_details b ON b.product_id = p.id
-            LEFT JOIN inventory_movements last_im ON last_im.id = (
-                SELECT im2.id FROM inventory_movements im2 
-                WHERE im2.product_id = p.id AND im2.quantity_delta > 0 AND im2.movement_type IN ('initial', 'manual_adjustment', 'transfer_in') {$locFilterSql}
-                ORDER BY im2.created_at DESC, im2.id DESC LIMIT 1
-            )
+            LEFT JOIN (
+                SELECT ib.product_id,
+                       SUM(CASE WHEN l.type = 'warehouse' THEN ib.quantity ELSE 0 END) AS warehouse_stock,
+                       SUM(ib.quantity) AS total_stock
+                FROM inventory_balances ib
+                JOIN locations l ON l.id = ib.location_id
+                GROUP BY ib.product_id
+            ) bal ON bal.product_id = p.id
+            LEFT JOIN (
+                SELECT im.product_id,
+                       SUM(im.quantity_delta) AS total_added_qty,
+                       COUNT(*) AS replenishment_count,
+                       MAX(im.id) AS last_mov_id
+                FROM inventory_movements im
+                WHERE im.quantity_delta > 0 AND im.movement_type IN ('initial', 'manual_adjustment', 'transfer_in') {$movLocWhere}
+                GROUP BY im.product_id
+            ) mov ON mov.product_id = p.id
+            LEFT JOIN inventory_movements last_im ON last_im.id = mov.last_mov_id
             LEFT JOIN users last_u ON last_u.id = last_im.created_by
             LEFT JOIN locations last_loc ON last_loc.id = last_im.location_id
             WHERE {$whereSql}";
-
-    $status = trim((string)($filters['status'] ?? 'all'));
-    if ($status === 'replenished_recently') {
-        $sql .= " HAVING last_replenished_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)";
-    } elseif ($status === 'never_replenished') {
-        $sql .= " HAVING last_replenished_at IS NULL";
-    } elseif ($status === 'low_stock') {
-        $sql .= " HAVING (warehouse_stock <= p.min_stock AND p.min_stock > 0)";
-    } elseif ($status === 'out_of_stock') {
-        $sql .= " HAVING (warehouse_stock <= 0)";
-    }
-
-    if (!empty($filters['date_from'])) {
-        $sql .= " AND DATE(last_im.created_at) >= " . $db->quote($filters['date_from']);
-    }
-    if (!empty($filters['date_to'])) {
-        $sql .= " AND DATE(last_im.created_at) <= " . $db->quote($filters['date_to']);
-    }
 
     $sort = trim((string)($filters['sort'] ?? 'last_replenished'));
     if ($sort === 'last_replenished') {
@@ -8788,7 +9260,7 @@ function get_replenishment_overview(array $filters = []): array
     }
 
     $stmt = $db->prepare($sql);
-    $stmt->execute($params);
+    $stmt->execute($execParams);
     return $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
@@ -8807,12 +9279,12 @@ function get_product_movement_history(int $productId, ?int $locationId = null, a
     }
 
     if (!empty($filters['date_from'])) {
-        $where[] = "DATE(im.created_at) >= ?";
-        $params[] = $filters['date_from'];
+        $where[] = "im.created_at >= ?";
+        $params[] = $filters['date_from'] . ' 00:00:00';
     }
     if (!empty($filters['date_to'])) {
-        $where[] = "DATE(im.created_at) <= ?";
-        $params[] = $filters['date_to'];
+        $where[] = "im.created_at <= ?";
+        $params[] = $filters['date_to'] . ' 23:59:59';
     }
 
     $movType = trim((string)($filters['movement_type'] ?? 'all'));
@@ -8945,13 +9417,13 @@ function get_recent_central_additions(int $limit = 60, array $filters = []): arr
     }
 
     if (!empty($filters['date_from'])) {
-        $where[] = "DATE(im.created_at) >= ?";
-        $params[] = $filters['date_from'];
+        $where[] = "im.created_at >= ?";
+        $params[] = $filters['date_from'] . ' 00:00:00';
     }
 
     if (!empty($filters['date_to'])) {
-        $where[] = "DATE(im.created_at) <= ?";
-        $params[] = $filters['date_to'];
+        $where[] = "im.created_at <= ?";
+        $params[] = $filters['date_to'] . ' 23:59:59';
     }
 
     $q = trim((string)($filters['q'] ?? ''));
@@ -8990,31 +9462,20 @@ function get_replenishment_statistics(): array
 {
     $db = pdo();
 
-    // إجمالي الزيوت المضافة خلال آخر 30 يوماً
-    $stmtOils = $db->query("SELECT COALESCE(SUM(im.quantity_delta), 0) 
-                            FROM inventory_movements im
-                            JOIN products p ON p.id = im.product_id
-                            WHERE p.type = 'perfume_gram' AND im.quantity_delta > 0 
-                              AND im.movement_type IN ('initial', 'manual_adjustment', 'transfer_in')
-                              AND im.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)");
-    $oilGrams30 = (float)($stmtOils->fetchColumn() ?: 0);
-
-    // إجمالي القطع والزجاجات المضافة خلال آخر 30 يوماً
-    $stmtPieces = $db->query("SELECT COALESCE(SUM(im.quantity_delta), 0) 
-                              FROM inventory_movements im
-                              JOIN products p ON p.id = im.product_id
-                              WHERE p.type != 'perfume_gram' AND im.quantity_delta > 0 
-                                AND im.movement_type IN ('initial', 'manual_adjustment', 'transfer_in')
-                                AND im.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)");
-    $pieces30 = (float)($stmtPieces->fetchColumn() ?: 0);
-
-    // عدد الأصناف التي تم تجديد رصيدها خلال آخر 30 يوماً
-    $stmtUnique = $db->query("SELECT COUNT(DISTINCT im.product_id) 
-                              FROM inventory_movements im
-                              WHERE im.quantity_delta > 0 
-                                AND im.movement_type IN ('initial', 'manual_adjustment', 'transfer_in')
-                                AND im.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)");
-    $uniqueProds30 = (int)($stmtUnique->fetchColumn() ?: 0);
+    // إجمالي الزيوت والقطع والأصناف المضافة خلال آخر 30 يوماً في استعلام واحد
+    $stmtMov30 = $db->query("SELECT
+                                COALESCE(SUM(CASE WHEN p.type = 'perfume_gram' THEN im.quantity_delta ELSE 0 END), 0) AS oil_grams_30,
+                                COALESCE(SUM(CASE WHEN p.type != 'perfume_gram' THEN im.quantity_delta ELSE 0 END), 0) AS pieces_30,
+                                COUNT(DISTINCT im.product_id) AS unique_prods_30
+                             FROM inventory_movements im
+                             JOIN products p ON p.id = im.product_id
+                             WHERE im.quantity_delta > 0
+                               AND im.movement_type IN ('initial', 'manual_adjustment', 'transfer_in')
+                               AND im.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)");
+    $mov30Row = $stmtMov30->fetch(PDO::FETCH_ASSOC) ?: [];
+    $oilGrams30 = (float)($mov30Row['oil_grams_30'] ?? 0);
+    $pieces30 = (float)($mov30Row['pieces_30'] ?? 0);
+    $uniqueProds30 = (int)($mov30Row['unique_prods_30'] ?? 0);
 
     // عدد الأصناف منخفضة الرصيد في المخزن المركزي (stock <= min_stock)
     $stmtLow = $db->query("SELECT COUNT(DISTINCT p.id)

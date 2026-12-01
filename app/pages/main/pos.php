@@ -56,7 +56,7 @@ $paymentDestinations = [
     'vodafone_cash' => payment_destination_label('vodafone_cash'),
 ];
 $currentUser = current_user() ?? ($user ?? null);
-$allActiveUsers = pdo()->query("SELECT u.id, u.name, r.name AS role_name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.is_active = 1 ORDER BY u.name ASC")->fetchAll();
+$allActiveUsers = pdo()->query("SELECT u.id, u.name, r.name AS role_name, r.code AS role_code FROM users u JOIN roles r ON r.id = u.role_id WHERE u.is_active = 1 ORDER BY u.name ASC")->fetchAll();
 ?>
 <script>
     const formulaDefaults = <?= json_encode($defaults) ?>;
@@ -1584,7 +1584,7 @@ option.low-stock {
                     <label>اختر الموظف المخصوم منه
                         <select name="deduction_user_id" id="deduction_user_id_select">
                             <option value="">-- اختر الموظف --</option>
-                            <?php foreach (pdo()->query('SELECT u.id, u.name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.is_active = 1 AND r.code != \'admin\' ORDER BY u.name')->fetchAll() as $emp): ?>
+                            <?php foreach (array_filter($allActiveUsers, static fn($u) => ($u['role_code'] ?? '') !== 'admin') as $emp): ?>
                                 <option value="<?= e($emp['id']) ?>"><?= e($emp['name']) ?></option>
                             <?php endforeach; ?>
                         </select>
@@ -5391,13 +5391,21 @@ document.addEventListener('DOMContentLoaded', function() {
         return true;
     }
 
+    function schedulePageSnapshotToSW() {
+        if (typeof window.requestIdleCallback === 'function') {
+            window.requestIdleCallback(sendPageSnapshotToSW, { timeout: 4000 });
+        } else {
+            setTimeout(sendPageSnapshotToSW, 4000);
+        }
+    }
+
     // Also cache via SW fetch (double strategy)
     if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
         navigator.serviceWorker.controller.postMessage({
             type: 'CACHE_POS_PAGE',
             url: window.location.pathname + '?r=pos'
         });
-        sendPageSnapshotToSW();
+        schedulePageSnapshotToSW();
         showOfflineReadyBadge(true);
     } else if ('serviceWorker' in navigator) {
         // SW not yet controlling — wait for it
@@ -5408,7 +5416,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
         navigator.serviceWorker.addEventListener('controllerchange', function() {
-            sendPageSnapshotToSW();
+            schedulePageSnapshotToSW();
             showOfflineReadyBadge(true);
         });
         // Show "not cached yet" state
@@ -5417,7 +5425,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Re-send snapshot every 3 minutes to keep cache fresh
     setInterval(function() {
-        if (navigator.onLine) sendPageSnapshotToSW();
+        if (navigator.onLine && !document.hidden) sendPageSnapshotToSW();
     }, 3 * 60 * 1000);
 
     // ================================================================

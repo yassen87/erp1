@@ -145,6 +145,7 @@ $canManage = has_permission('suppliers_add');
                         <div class="actions" style="align-items: center; gap: 6px; flex-wrap: wrap;">
                             <?php if ($hasImage): ?>
                                 <img
+                                    loading="lazy" decoding="async"
                                     src="<?= e($inv['invoice_image']) ?>"
                                     alt="صورة الفاتورة"
                                     onclick="openSupplierInvoiceImage(<?= e(json_encode($inv['invoice_image'])) ?>, <?= e(json_encode($invLabel)) ?>)"

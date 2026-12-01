@@ -32,6 +32,7 @@ $invoices = search_invoices([
     'start_date'     => $start_date,
     'end_date'       => $end_date,
 ]);
+$gramsWarningMap = invoices_with_grams_warnings(array_map(static fn ($inv) => (int) $inv['id'], $invoices));
 
 $paymentMethods = [
     'cash'          => __('كاش / نقداً'),
@@ -224,7 +225,7 @@ $returnQuery = http_build_query($returnParams);
                         <td><?= e($i['customer_name'] ?: __('زبون عابر')) ?></td>
                         <td><?= money($i['total']) ?></td>
                         <td><?= money($i['due_total']) ?></td>
-                        <td><?php if (invoice_has_grams_warnings((int) $i['id'])): ?><span class="badge" style="background-color: var(--warning); color: white;" title="تحذير: تم التعديل على الكميات الافتراضية للجرامات">⚠ تحذير جرامات</span><?php else: ?><span style="color: var(--muted);">-</span><?php endif; ?></td>
+                        <td><?php if (!empty($gramsWarningMap[(int) $i['id']])): ?><span class="badge" style="background-color: var(--warning); color: white;" title="تحذير: تم التعديل على الكميات الافتراضية للجرامات">⚠ تحذير جرامات</span><?php else: ?><span style="color: var(--muted);">-</span><?php endif; ?></td>
                         <td>
                             <div class="notes-wrapper" id="notes-w-<?= $i['id'] ?>">
                                 <span class="notes-text"><?= e($i['notes'] ?: '-') ?></span>

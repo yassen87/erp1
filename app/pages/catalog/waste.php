@@ -66,17 +66,14 @@ $oilWasteGrams = 0.0;
 $bottleWasteUnits = 0.0;
 $productWasteUnits = 0.0;
 
+$catalogTypeMap = [];
+foreach ($catalogData as $c) {
+    $catalogTypeMap[(int) $c['id']] = $c['type'];
+}
 foreach ($rows as $r) {
     $q = (float)$r['quantity'];
     // We can check product type if available
-    $pType = $r['product_type'] ?? '';
-    if (!$pType) {
-        $foundP = array_filter($catalogData, fn($c) => $c['id'] === (int)$r['product_id']);
-        if ($foundP) {
-            $foundP = reset($foundP);
-            $pType = $foundP['type'];
-        }
-    }
+    $pType = $r['product_type'] ?? ($catalogTypeMap[(int) $r['product_id']] ?? '');
     if ($pType === 'perfume_gram') {
         $oilWasteGrams += $q;
     } elseif ($pType === 'bottle') {

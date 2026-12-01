@@ -6,7 +6,7 @@ if (empty($filters['date_from']) && empty($filters['date_to'])) {
     $filters['date_to']   = date('Y-m-d');
 }
 $rows = financial_ledger_rows($filters);
-$summary = financial_ledger_summary($filters);
+$summary = financial_ledger_summary($filters, $rows);
 $locations = sale_locations();
 $methodOptions = payment_method_labels();
 $directionOptions = ['in' => 'وارد', 'out' => 'منصرف'];

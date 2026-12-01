@@ -28,9 +28,7 @@ if (!empty($filters['date_from']) && !empty($filters['date_to'])) {
 }
 
 $syncLocationId = !empty($filters['location_id']) ? (int) $filters['location_id'] : null;
-foreach (array_unique($syncDates) as $syncDate) {
-    sync_manager_auto_collections($syncDate, $syncLocationId);
-}
+sync_manager_auto_collections_dates($syncDates, $syncLocationId);
 
 $rows = manager_collection_rows($filters);
 $summary = manager_treasury_summary($filters);

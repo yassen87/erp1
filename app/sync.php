@@ -16,6 +16,10 @@ function ensure_sync_schema(): void
     if ($checked) {
         return;
     }
+    if (function_exists('is_schema_current') && is_schema_current()) {
+        $checked = true;
+        return;
+    }
     $db = pdo();
     $db->exec("CREATE TABLE IF NOT EXISTS offline_sync_invoices (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -25,7 +29,6 @@ function ensure_sync_schema(): void
         synced_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         offline_created_at DATETIME NULL,
         raw_payload LONGTEXT NULL,
-        INDEX idx_offline_uuid (offline_uuid),
         INDEX idx_invoice_id (invoice_id),
         INDEX idx_location_id (location_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
@@ -203,6 +206,7 @@ function process_pushed_offline_customers(array $customers, array $user, int $de
     ensure_sync_schema();
     $db = pdo();
     $results = [];
+    $invoicesToNotify = [];
     $syncedCount = 0;
 
     foreach ($customers as $c) {
@@ -285,6 +289,7 @@ function process_pushed_offline_invoices(array $invoices, array $user, int $defa
     $db = pdo();
 
     $results = [];
+    $invoicesToNotify = [];
     $syncedCount = 0;
     $errorsCount = 0;
 
@@ -489,12 +494,7 @@ function process_pushed_offline_invoices(array $invoices, array $user, int $defa
                 json_encode($inv, JSON_UNESCAPED_UNICODE)
             ]);
 
-            // Attempt to trigger WhatsApp invoice message if available
-            try {
-                if (function_exists('send_invoice_whatsapp')) {
-                    send_invoice_whatsapp($invoiceId);
-                }
-            } catch (Throwable $e) {}
+            $invoicesToNotify[] = $invoiceId;
 
             $results[] = [
                 'offline_uuid'   => $offlineUuid,
@@ -514,6 +514,20 @@ function process_pushed_offline_invoices(array $invoices, array $user, int $defa
                 'message'      => $err->getMessage(),
             ];
         }
+    }
+
+    if (!empty($invoicesToNotify) && function_exists('send_invoice_whatsapp')) {
+        register_shutdown_function(static function () use ($invoicesToNotify): void {
+            if (function_exists('fastcgi_finish_request')) {
+                @fastcgi_finish_request();
+            }
+            foreach ($invoicesToNotify as $notifyInvoiceId) {
+                try {
+                    send_invoice_whatsapp((int) $notifyInvoiceId);
+                } catch (Throwable $e) {
+                }
+            }
+        });
     }
 
     return [

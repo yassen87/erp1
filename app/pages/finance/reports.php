@@ -32,7 +32,7 @@ if ($userLocationId !== null) {
     $reportFilters['location_id'] = (string) $userLocationId;
     $locations = array_values(array_filter($locations, fn ($l) => (int) $l['id'] === $userLocationId));
 }
-$r = report_stats($reportFilters);
+$r = report_stats($reportFilters, $activeTab);
 
 $selectedMonth = date('Y-m');
 if (!empty($_GET['month']) && preg_match('/^\d{4}-\d{2}$/', (string) $_GET['month'])) {

@@ -7,9 +7,10 @@ if (!$offer) {
     return;
 }
 
-$directProducts = array_values(array_filter(all_products(), fn($p) => in_array($p['type'], ['fixed', 'bottle'], true)));
-$bottles = all_products('bottle');
-$perfumes = all_products('perfume_gram');
+$allOfferCatalog = all_products();
+$directProducts = array_values(array_filter($allOfferCatalog, fn($p) => in_array($p['type'], ['fixed', 'bottle'], true)));
+$bottles = array_values(array_filter($allOfferCatalog, fn($p) => $p['type'] === 'bottle'));
+$perfumes = array_values(array_filter($allOfferCatalog, fn($p) => $p['type'] === 'perfume_gram'));
 
 // Split existing items into direct and recipe arrays for JavaScript
 $initDirect = [];

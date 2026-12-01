@@ -2,17 +2,33 @@
 
 declare(strict_types=1);
 
-session_start();
-
 // ضبط التوقيت على توقيت القاهرة
 date_default_timezone_set('Africa/Cairo');
 
 require_once __DIR__ . '/app/router.php';
-require_once __DIR__ . '/app/layout.php';
 
 $route = route();
+
+// Skip session lock completely for stateless polling/ping endpoints
+if (!in_array($route, ['api_sync_ping', 'api_latest_update'], true)) {
+    session_start();
+}
+
+$schemaReady = ($route !== 'install') && is_file(__DIR__ . '/storage/schema_updates.cache');
+if ($schemaReady || database_exists()) {
+    if (!$schemaReady) {
+        try {
+            ensure_schema_updates();
+        } catch (Throwable $e) {
+            // Non-fatal schema migration updates
+        }
+    }
+}
+
 handle_download($route);
 handle_ajax_requests($route);
+
+require_once __DIR__ . '/app/layout.php';
 
 if ($route === 'install') {
     if (database_exists()) {
@@ -23,7 +39,7 @@ if ($route === 'install') {
     redirect('login');
 }
 
-if (!database_exists()) {
+if (!$schemaReady && !database_exists()) {
     ?>
     <!doctype html>
     <html lang="ar" dir="rtl">
@@ -46,10 +62,12 @@ if (!database_exists()) {
     exit;
 }
 
-try {
-    ensure_schema_updates();
-} catch (Throwable $e) {
-    // Non-fatal schema migration updates
+if (!in_array($route, ['pos', 'online_pos'], true)) {
+    try {
+        ensure_schema_updates();
+    } catch (Throwable $e) {
+        // Non-fatal schema migration updates
+    }
 }
 
 if ($route === 'login') {
@@ -71,6 +89,7 @@ if ($route === 'logout') {
 
 if ($route === 'print_barcode') {
     $user = require_login();
+    session_write_close();
     $file = page_path_for_route($route);
     if ($file && is_file($file)) {
         require $file;
@@ -84,6 +103,7 @@ if ($route === 'quick_add_customer') {
     $user = require_login();
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         verify_csrf();
+        session_write_close();
         $name = post_string('name');
         $phone = post_string('phone');
         $birthdate = post_string('birthdate');
@@ -132,7 +152,7 @@ if ($route === 'quick_add_customer') {
             'location_id' => $locationId,
             'created_by' => (int) $user['id'],
         ]);
-        
+
         header('Content-Type: application/json');
         echo json_encode([
             'status' => 'success',
@@ -142,6 +162,7 @@ if ($route === 'quick_add_customer') {
         ]);
         exit;
     }
+    session_write_close();
     header('Content-Type: application/json');
     echo json_encode(['status' => 'error', 'message' => 'طلب غير صالح']);
     exit;
@@ -149,6 +170,7 @@ if ($route === 'quick_add_customer') {
 
 if ($route === 'barcode_lookup') {
     $user = require_login();
+    session_write_close();
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $barcode = trim((string) ($_GET['barcode'] ?? ''));
         $locationId = (int) ($_GET['location_id'] ?? 0);
@@ -186,6 +208,7 @@ if ($route === 'barcode_lookup') {
 
 if ($route === 'stock_check') {
     $user = require_login();
+    session_write_close();
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $locationId = (int) ($_GET['location_id'] ?? 0);
         $productId  = (int) ($_GET['product_id'] ?? 0);
@@ -216,6 +239,7 @@ if ($route === 'pos_sync_offline') {
         echo json_encode(['status' => 'error', 'message' => 'غير مصرح']);
         exit;
     }
+    session_write_close();
     $rawBody = file_get_contents('php://input');
     $payload = json_decode($rawBody, true);
     if (!is_array($payload) || empty($payload['invoices'])) {
@@ -289,6 +313,7 @@ $user = require_login();
 
 // Bypassing layout for fast invoice printing (Task 5)
 if ($route === 'invoice_view' && isset($_GET['print']) && $_GET['print'] === '1') {
+    session_write_close();
     ?>
     <!doctype html>
     <html lang="ar" dir="rtl">
@@ -321,7 +346,7 @@ if ($route === 'invoice_view' && isset($_GET['print']) && $_GET['print'] === '1'
     exit;
 }
 
-// Auto close shifts if needed (Task 1)
+// Auto close shifts if needed (throttled internally in services.php)
 auto_close_shifts_if_needed();
 
 verify_csrf();
@@ -334,4 +359,3 @@ try {
 }
 
 render_layout($route, $user);
-
