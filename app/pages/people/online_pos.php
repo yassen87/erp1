@@ -939,8 +939,6 @@ option.low-stock {
     inset: 0;
     z-index: 999999;
     background: rgba(0, 0, 0, 0.85);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
     align-items: center;
     justify-content: center;
     padding: 16px;
@@ -1769,7 +1767,7 @@ option.low-stock {
 </form>
 
 <!-- Modal: Customer Invoices (Returns & Exchanges) -->
-<div id="customer-invoices-modal" class="modal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); backdrop-filter: blur(4px); z-index: 9999; justify-content: center; align-items: center;">
+<div id="customer-invoices-modal" class="modal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 9999; justify-content: center; align-items: center;">
     <div class="modal-content" style="background: var(--surface); border: 2px solid var(--gold); border-radius: 18px; width: 95%; max-width: 850px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,0.5);">
         <div style="padding: 16px 22px; background: linear-gradient(135deg, rgba(201, 168, 76, 0.2), rgba(15, 23, 42, 0.95)); border-bottom: 1.5px solid rgba(201, 168, 76, 0.3); display: flex; justify-content: space-between; align-items: center;">
             <div style="display: flex; align-items: center; gap: 10px;">
@@ -2045,6 +2043,7 @@ option.low-stock {
         localStorage.setItem('online_pos_active_tab', activeTabId);
     }
 
+    let _saveTabsTimer = null;
     function saveCurrentTabState() {
         const tab = getActiveTab();
         if (!tab) return;
@@ -2054,9 +2053,14 @@ option.low-stock {
         tab.discountValue = parseInt(document.querySelector('input[name="discount_value"]')?.value) || 0;
         tab.paymentMethod = document.querySelector('select[name="payment_method"]')?.value || 'cash';
         tab.paymentDestination = document.querySelector('select[name="payment_destination"]')?.value || 'safe';
-        
-        localStorage.setItem('online_pos_tabs', JSON.stringify(posTabs));
-        localStorage.setItem('online_pos_active_tab', activeTabId);
+
+        clearTimeout(_saveTabsTimer);
+        _saveTabsTimer = setTimeout(() => {
+            try {
+                localStorage.setItem('online_pos_tabs', JSON.stringify(posTabs));
+                localStorage.setItem('online_pos_active_tab', activeTabId);
+            } catch (e) {}
+        }, 150);
     }
 
     function restoreTabState() {
@@ -6154,5 +6158,4 @@ function closeOffOrderModal() {
     document.getElementById('off-order-modal').classList.remove('show');
 }
 </script>
-
 
