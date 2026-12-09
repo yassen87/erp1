@@ -100,70 +100,108 @@ if ($route === 'print_barcode') {
 }
 
 if ($route === 'quick_add_customer') {
-    $user = require_login();
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        verify_csrf();
-        session_write_close();
-        $name = post_string('name');
-        $phone = post_string('phone');
-        $birthdate = post_string('birthdate');
-        $locationId = current_user_location_id();
-        if ($locationId === null && post_string('location_id') !== '') {
-            $locationId = (int) post_string('location_id');
-            if ($locationId > 0) {
-                require_location_access($locationId);
-            } else {
-                $locationId = null;
-            }
-        }
-        if (!$name) {
-            header('Content-Type: application/json');
-            echo json_encode(['status' => 'error', 'message' => 'الاسم مطلوب']);
-            exit;
-        }
-        $db = pdo();
-        if ($phone !== '') {
-            $stmt = $db->prepare('SELECT id, name, phone, is_active FROM customers WHERE phone = ? ORDER BY is_active DESC, id DESC LIMIT 1');
-            $stmt->execute([$phone]);
-            $existing = $stmt->fetch();
-            if ($existing) {
-                if ((int) $existing['is_active'] === 0) {
-                    $stmt = $db->prepare('UPDATE customers SET name = ?, source = "offline", location_id = COALESCE(location_id, ?), created_by = COALESCE(created_by, ?), is_active = 1 WHERE id = ?');
-                    $stmt->execute([$name, $locationId, (int) $user['id'], (int) $existing['id']]);
-                    $existing['name'] = $name;
-                }
-                header('Content-Type: application/json');
-                echo json_encode([
-                    'status' => 'success',
-                    'id' => (int) $existing['id'],
-                    'name' => $existing['name'],
-                    'phone' => $existing['phone'],
-                    'message' => 'العميل مسجل مسبقاً'
-                ]);
-                exit;
-            }
-        }
-        $id = add_customer([
-            'name' => $name,
-            'phone' => $phone,
-            'source' => 'offline',
-            'notes' => '',
-            'birthdate' => $birthdate,
-            'location_id' => $locationId,
-            'created_by' => (int) $user['id'],
-        ]);
-
-        header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
+    $user = current_user();
+    if (!$user) {
+        http_response_code(401);
         echo json_encode([
-            'status' => 'success',
-            'id' => $id,
-            'name' => $name,
-            'phone' => $phone
+            'status' => 'error',
+            'code' => 'auth_required',
+            'message' => 'انتهت جلسة تسجيل الدخول، يرجى إعادة تحميل الصفحة وتسجيل الدخول.'
         ]);
         exit;
     }
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $postedCsrf = (string) ($_POST['csrf'] ?? '');
+        $sessionCsrf = (string) ($_SESSION['csrf'] ?? '');
+        if ($sessionCsrf === '' || !hash_equals($sessionCsrf, $postedCsrf)) {
+            $freshCsrf = csrf_token();
+            session_write_close();
+            http_response_code(419);
+            echo json_encode([
+                'status' => 'error',
+                'code' => 'csrf_expired',
+                'new_csrf' => $freshCsrf,
+                'message' => 'انتهت صلاحية الصفحة، يرجى المحاولة مرة أخرى.'
+            ]);
+            exit;
+        }
+        session_write_close();
+
+        $name = trim((string) (preg_replace('/\s+/u', ' ', post_string('name')) ?? ''));
+        $phone = normalize_customer_phone(post_string('phone'));
+        $birthdate = post_string('birthdate');
+
+        if ($name === '') {
+            http_response_code(400);
+            echo json_encode(['status' => 'error', 'message' => 'الرجاء إدخال اسم العميل.']);
+            exit;
+        }
+
+        try {
+            $locationId = current_user_location_id();
+            if ($locationId === null && post_string('location_id') !== '') {
+                $locationId = (int) post_string('location_id');
+                if ($locationId > 0) {
+                    require_location_access($locationId);
+                } else {
+                    $locationId = null;
+                }
+            }
+
+            $db = pdo();
+            if ($phone !== '') {
+                $stmt = $db->prepare('SELECT id, name, phone, is_active FROM customers WHERE phone = ? ORDER BY is_active DESC, id DESC LIMIT 1');
+                $stmt->execute([$phone]);
+                $existing = $stmt->fetch();
+                if ($existing) {
+                    if ((int) $existing['is_active'] === 0) {
+                        $stmt = $db->prepare('UPDATE customers SET name = ?, source = "offline", location_id = COALESCE(location_id, ?), created_by = COALESCE(created_by, ?), is_active = 1 WHERE id = ?');
+                        $stmt->execute([$name, $locationId, (int) $user['id'], (int) $existing['id']]);
+                        $existing['name'] = $name;
+                    }
+                    echo json_encode([
+                        'status' => 'success',
+                        'id' => (int) $existing['id'],
+                        'name' => $existing['name'],
+                        'phone' => $existing['phone'],
+                        'message' => 'العميل مسجل مسبقاً، تم تحديده تلقائياً.'
+                    ]);
+                    exit;
+                }
+            }
+
+            $id = add_customer([
+                'name' => $name,
+                'phone' => $phone,
+                'source' => 'offline',
+                'notes' => '',
+                'birthdate' => $birthdate,
+                'location_id' => $locationId,
+                'created_by' => (int) $user['id'],
+            ]);
+
+            echo json_encode([
+                'status' => 'success',
+                'id' => $id,
+                'name' => $name,
+                'phone' => $phone
+            ]);
+            exit;
+        } catch (RuntimeException $e) {
+            http_response_code(400);
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+            exit;
+        } catch (Throwable $e) {
+            http_response_code(500);
+            echo json_encode(['status' => 'error', 'message' => 'حدث خطأ أثناء حفظ العميل: ' . $e->getMessage()]);
+            exit;
+        }
+    }
+
     session_write_close();
-    header('Content-Type: application/json');
+    http_response_code(405);
     echo json_encode(['status' => 'error', 'message' => 'طلب غير صالح']);
     exit;
 }

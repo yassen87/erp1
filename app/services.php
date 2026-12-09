@@ -1492,55 +1492,99 @@ function delete_user_permanently(int $id): void
     }
 }
 
+function normalize_customer_phone(string $phone): string
+{
+    $converted = strtr(trim($phone), [
+        '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+        '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+        '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+        '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+    ]);
+    return preg_replace('/[\s\-]+/', '', $converted) ?? '';
+}
+
 function add_customer(array $data): int
 {
     $user = current_user();
+    $name = trim((string) (preg_replace('/\s+/u', ' ', (string) ($data['name'] ?? '')) ?? ''));
+    if ($name === '') {
+        throw new RuntimeException('اسم العميل مطلوب.');
+    }
+
     $locationId = isset($data['location_id']) && $data['location_id'] !== '' ? (int) $data['location_id'] : current_user_location_id();
     $createdBy = isset($data['created_by']) && $data['created_by'] !== '' ? (int) $data['created_by'] : ($user ? (int) $user['id'] : null);
-    $phone = trim((string) ($data['phone'] ?? ''));
+    $phone = normalize_customer_phone((string) ($data['phone'] ?? ''));
+    $source = in_array(($data['source'] ?? 'offline'), ['offline', 'online'], true) ? (string) $data['source'] : 'offline';
+    $notes = trim((string) ($data['notes'] ?? ''));
+
     if ($phone !== '') {
         $existing = find_customer_by_phone($phone);
         if ($existing) {
             if ((int) $existing['is_active'] === 0) {
                 $stmt = pdo()->prepare('UPDATE customers SET name = ?, source = ?, notes = ?, location_id = COALESCE(location_id, ?), created_by = COALESCE(created_by, ?), is_active = 1 WHERE id = ?');
-                $stmt->execute([$data['name'], $data['source'], $data['notes'] ?: null, $locationId, $createdBy, (int) $existing['id']]);
-                log_audit($user ? (int)$user['id'] : null, 'update', 'customer', (int) $existing['id'], 'إعادة تفعيل العميل: ' . $data['name']);
+                $stmt->execute([$name, $source, $notes !== '' ? $notes : null, $locationId, $createdBy, (int) $existing['id']]);
+                log_audit($user ? (int)$user['id'] : null, 'update', 'customer', (int) $existing['id'], 'إعادة تفعيل العميل: ' . $name);
                 return (int) $existing['id'];
             }
             throw new RuntimeException('رقم الهاتف مسجل بالفعل للعميل: ' . $existing['name']);
         }
-    }
-
-    // Prevent duplicate names
-    $stmtName = pdo()->prepare('SELECT id, phone FROM customers WHERE name = ? AND is_active = 1 LIMIT 1');
-    $stmtName->execute([trim($data['name'])]);
-    $existingName = $stmtName->fetch();
-    if ($existingName) {
-        $msg = 'الاسم (' . $data['name'] . ') مسجل بالفعل لعميل آخر.';
-        if ($existingName['phone']) {
-            $msg .= ' (رقم هاتفه: ' . $existingName['phone'] . ')';
+    } else {
+        // Only prevent duplicate exact names when no phone is provided
+        $stmtName = pdo()->prepare("SELECT id FROM customers WHERE name = ? AND is_active = 1 AND (phone IS NULL OR phone = '') LIMIT 1");
+        $stmtName->execute([$name]);
+        if ($stmtName->fetch()) {
+            throw new RuntimeException('الاسم (' . $name . ') مسجل بالفعل بدون رقم هاتف. يرجى إدخال رقم هاتف العميل لتمييزه أو إضافة لقب.');
         }
-        $msg .= ' يرجى إضافة لقب أو رقم لتمييزه، أو استخدام العميل المسجل.';
-        throw new RuntimeException($msg);
     }
 
-    $bdate = !empty($data['birthdate']) ? trim($data['birthdate']) : null;
-    if ($bdate && preg_match('/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/', $bdate, $m)) {
-        $bdate = sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]);
+    $bdate = null;
+    $rawBdate = trim((string) ($data['birthdate'] ?? ''));
+    if ($rawBdate !== '') {
+        $rawBdate = strtr($rawBdate, [
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+        ]);
+        $y = 0; $mo = 0; $d = 0;
+        if (preg_match('/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/', $rawBdate, $m)) {
+            $d = (int) $m[1]; $mo = (int) $m[2]; $y = (int) $m[3];
+        } elseif (preg_match('/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/', $rawBdate, $m)) {
+            $y = (int) $m[1]; $mo = (int) $m[2]; $d = (int) $m[3];
+        }
+        if ($y >= 1900 && $y <= 2100 && checkdate($mo, $d, $y)) {
+            $bdate = sprintf('%04d-%02d-%02d', $y, $mo, $d);
+        }
     }
 
-    $stmt = pdo()->prepare('INSERT INTO customers (name, phone, source, notes, birthdate, location_id, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)');
-    $stmt->execute([
-        $data['name'],
-        $phone !== '' ? $phone : null,
-        $data['source'],
-        $data['notes'] ?: null,
-        $bdate,
-        $locationId,
-        $createdBy,
-    ]);
-    $customerId = (int) pdo()->lastInsertId();
-    log_audit($user ? (int)$user['id'] : null, 'create', 'customer', $customerId, 'إضافة العميل الجديد: ' . $data['name']);
+    try {
+        $stmt = pdo()->prepare('INSERT INTO customers (name, phone, source, notes, birthdate, location_id, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)');
+        $stmt->execute([
+            $name,
+            $phone !== '' ? $phone : null,
+            $source,
+            $notes !== '' ? $notes : null,
+            $bdate,
+            $locationId,
+            $createdBy,
+        ]);
+        $customerId = (int) pdo()->lastInsertId();
+    } catch (PDOException $e) {
+        // Handle concurrent double-click race on unique phone index cleanly
+        if ($e->getCode() === '23000' && $phone !== '') {
+            $existing = find_customer_by_phone($phone);
+            if ($existing) {
+                if ((int) $existing['is_active'] === 0) {
+                    $stmt = pdo()->prepare('UPDATE customers SET name = ?, source = ?, location_id = COALESCE(location_id, ?), created_by = COALESCE(created_by, ?), is_active = 1 WHERE id = ?');
+                    $stmt->execute([$name, $source, $locationId, $createdBy, (int) $existing['id']]);
+                }
+                return (int) $existing['id'];
+            }
+        }
+        throw $e;
+    }
+
+    log_audit($user ? (int)$user['id'] : null, 'create', 'customer', $customerId, 'إضافة العميل الجديد: ' . $name);
     return $customerId;
 }
 

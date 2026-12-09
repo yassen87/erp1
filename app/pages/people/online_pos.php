@@ -1871,7 +1871,7 @@ option.low-stock {
         <span class="close-modal" onclick="closeCustomerModal()">&times;</span>
         <h3 style="margin-top: 0; margin-bottom: 18px; color: var(--primary); font-weight: 700;">إضافة عميل جديد سريع</h3>
         <div style="display: grid; gap: 14px;">
-            <label style="display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 12px; color: var(--muted);">اسم العميل الكامل<input id="new-cust-name" required placeholder="مثال: أحمد محمد علي" style="padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px;" onkeydown="if(event.key==='Enter'){event.preventDefault();saveQuickCustomer();}"></label>
+            <label style="display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 12px; color: var(--muted);">اسم العميل<input id="new-cust-name" required placeholder="مثال: أحمد محمد" style="padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px;" onkeydown="if(event.key==='Enter'){event.preventDefault();saveQuickCustomer();}"></label>
             <label style="display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 12px; color: var(--muted);">رقم هاتف العميل<input id="new-cust-phone" type="tel" placeholder="مثال: 01012345678" style="padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px;" onkeydown="if(event.key==='Enter'){event.preventDefault();saveQuickCustomer();}"></label>
             <label style="display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 12px; color: var(--muted);">تاريخ الميلاد (يوم/شهر/سنة كاملة)
                 <input id="new-cust-birthdate" type="text" placeholder="مثال: 15/06/1995" style="padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; text-align: left;" dir="ltr" onkeydown="if(event.key==='Enter'){event.preventDefault();saveQuickCustomer();}">
@@ -4230,22 +4230,33 @@ option.low-stock {
     }
 
     // Quick Add Customer via AJAX/Fetch
-    function saveQuickCustomer() {
+    let isSavingQuickCustomer = false;
+    function saveQuickCustomer(retriedWithFreshCsrf = false) {
+        if (isSavingQuickCustomer) return;
+
         const name = document.getElementById('new-cust-name').value.trim();
         const phone = document.getElementById('new-cust-phone').value.trim();
         const birthdate = document.getElementById('new-cust-birthdate').value.trim();
         const errorDiv = document.getElementById('modal-error');
+        const saveBtn = document.getElementById('save-customer-btn');
 
         if (!name) {
-            errorDiv.textContent = 'الرجاء إدخال اسم العميل بالكامل.';
+            errorDiv.textContent = 'الرجاء إدخال اسم العميل.';
             errorDiv.style.display = 'block';
             return;
         }
 
         errorDiv.style.display = 'none';
+        isSavingQuickCustomer = true;
+        if (saveBtn) {
+            saveBtn.disabled = true;
+            saveBtn.dataset.oldText = saveBtn.dataset.oldText || saveBtn.textContent;
+            saveBtn.textContent = 'جاري الحفظ...';
+        }
 
         const params = new URLSearchParams();
-        params.append('csrf', document.querySelector('input[name="csrf"]').value);
+        const csrfInput = document.querySelector('input[name="csrf"]');
+        params.append('csrf', csrfInput ? csrfInput.value : (typeof POS_CSRF !== 'undefined' ? POS_CSRF : ''));
         params.append('name', name);
         params.append('phone', phone);
         const locationField = document.querySelector('select[name="location_id"]:not([disabled])') || document.querySelector('input[name="location_id"]');
@@ -4257,7 +4268,7 @@ option.low-stock {
         }
 
         const targetTabId = activeTabId; // Capture tab ID before async fetch
-        
+
         fetch('index.php?r=quick_add_customer', {
             method: 'POST',
             headers: {
@@ -4265,15 +4276,48 @@ option.low-stock {
             },
             body: params
         })
-            .then(response => response.json())
+            .then(async response => {
+                const rawText = await response.text();
+                try {
+                    return JSON.parse(rawText);
+                } catch (parseErr) {
+                    throw new Error('استجابة غير متوقعة من الخادم (HTTP ' + response.status + '). يرجى إعادة تحميل الصفحة.');
+                }
+            })
             .then(data => {
-                if (data.status === 'success') {
+                if (data && data.code === 'csrf_expired' && data.new_csrf && !retriedWithFreshCsrf) {
+                    document.querySelectorAll('input[name="csrf"]').forEach(el => {
+                        el.value = data.new_csrf;
+                    });
+                    isSavingQuickCustomer = false;
+                    return saveQuickCustomer(true);
+                }
+
+                if (data && data.status === 'success') {
                     const select = document.getElementById('customer_id_select');
-                    const opt = document.createElement('option');
-                    opt.value = data.id;
-                    opt.textContent = data.name + (data.phone ? ' - ' + data.phone : ' - بدون هاتف');
-                    select.appendChild(opt);
-                    
+                    const strId = String(data.id);
+                    let opt = Array.from(select.options).find(o => String(o.value) === strId);
+                    if (!opt) {
+                        opt = document.createElement('option');
+                        opt.value = data.id;
+                        opt.textContent = data.name + (data.phone ? ' - ' + data.phone : ' - بدون هاتف');
+                        select.appendChild(opt);
+                    }
+
+                    if (typeof ALL_CUSTOMERS_OFFLINE !== 'undefined' && Array.isArray(ALL_CUSTOMERS_OFFLINE)) {
+                        if (!ALL_CUSTOMERS_OFFLINE.some(c => String(c.id) === strId)) {
+                            ALL_CUSTOMERS_OFFLINE.push({
+                                id: Number(data.id),
+                                name: data.name,
+                                phone: data.phone || '',
+                                phone2: '',
+                                governorate: '',
+                                city: '',
+                                address: ''
+                            });
+                        }
+                    }
+
                     // Assign customer strictly to the tab that initiated the add
                     const tab = posTabs.find(t => t.id === targetTabId);
                     if (tab) tab.customer_id = data.id;
@@ -4289,14 +4333,21 @@ option.low-stock {
                     closeCustomerModal();
                     alert(data.message || 'تمت إضافة العميل وتحديده بنجاح.');
                 } else {
-                    errorDiv.textContent = data.message || 'حدث خطأ أثناء حفظ العميل.';
+                    errorDiv.textContent = (data && data.message) ? data.message : 'حدث خطأ أثناء حفظ العميل.';
                     errorDiv.style.display = 'block';
                 }
             })
             .catch(err => {
                 console.error(err);
-                errorDiv.textContent = 'حدث خطأ في الاتصال بالخادم.';
+                errorDiv.textContent = (err && err.message) ? err.message : 'حدث خطأ في الاتصال بالخادم.';
                 errorDiv.style.display = 'block';
+            })
+            .finally(() => {
+                isSavingQuickCustomer = false;
+                if (saveBtn) {
+                    saveBtn.disabled = false;
+                    if (saveBtn.dataset.oldText) saveBtn.textContent = saveBtn.dataset.oldText;
+                }
             });
     }
 

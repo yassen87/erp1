@@ -1347,6 +1347,7 @@ function handle_post(string $route, array $user): void
             add_customer([
                 'name' => post_string('name'),
                 'phone' => post_string('phone'),
+                'birthdate' => post_string('birthdate'),
                 'source' => post_string('source', 'offline'),
                 'notes' => post_string('notes'),
                 'location_id' => current_user_location_id(),
