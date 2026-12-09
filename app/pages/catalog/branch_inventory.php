@@ -427,7 +427,7 @@ $treasuryBalances = branch_treasury_balances($locationId);
         <div>
             <div style="font-size:11.5px; color:#cbd5e1; font-weight:600;">تنبيه صفحة رصيد الفرع</div>
             <div style="font-size:14.5px; font-weight:900; color:#fff;">
-                أنت الآن في فرع: <span style="color:#fbbf24; text-decoration:underline;"><?= e($locationName) ?></span>
+                أنت الآن في فرع: <span style="color:var(--warning); text-decoration:underline;"><?= e($locationName) ?></span>
             </div>
         </div>
         <button type="button" onclick="document.getElementById('branch-floating-toast').classList.remove('show')" style="background:rgba(255,255,255,0.12); border:none; color:#fff; width:26px; height:26px; border-radius:50%; cursor:pointer; font-weight:800; margin-right:6px;">✕</button>

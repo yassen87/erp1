@@ -67,7 +67,7 @@ function format_delay_label(int $mins): string {
     <div class="dashboard-card-link card-sales" style="cursor: default;">
         <span class="card-icon">📈</span>
         <span class="card-label">معدل الرضا العام</span>
-        <strong class="card-value" style="color: #10b981;">
+        <strong class="card-value" style="color: var(--success);">
             <?= $stats['satisfaction_rate'] ?>%
         </strong>
     </div>
@@ -75,7 +75,7 @@ function format_delay_label(int $mins): string {
     <div class="dashboard-card-link card-customers-today" style="cursor: default;">
         <span class="card-icon">🟢</span>
         <span class="card-label">عملاء راضون</span>
-        <strong class="card-value" style="color: #10b981;"><?= $stats['satisfied'] ?></strong>
+        <strong class="card-value" style="color: var(--success);"><?= $stats['satisfied'] ?></strong>
     </div>
 
     <div class="dashboard-card-link card-debts" style="cursor: default;">
@@ -112,8 +112,8 @@ function format_delay_label(int $mins): string {
 
             <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
                 <a class="btn small <?= empty($ratingFilter) ? 'primary' : '' ?>" href="index.php?r=customer_surveys&tab=ratings">الكل (<?= $stats['total_rated'] ?>)</a>
-                <a class="btn small <?= $ratingFilter === 'satisfied' ? 'primary' : '' ?>" href="index.php?r=customer_surveys&tab=ratings&rating=satisfied" style="color: #10b981;">🟢 الراضون فقط (<?= $stats['satisfied'] ?>)</a>
-                <a class="btn small <?= $ratingFilter === 'unsatisfied' ? 'primary' : '' ?>" href="index.php?r=customer_surveys&tab=ratings&rating=unsatisfied" style="color: #ef4444;">🔴 غير الراضين (<?= $stats['unsatisfied'] ?>)</a>
+                <a class="btn small <?= $ratingFilter === 'satisfied' ? 'primary' : '' ?>" href="index.php?r=customer_surveys&tab=ratings&rating=satisfied" style="color: var(--success);">🟢 الراضون فقط (<?= $stats['satisfied'] ?>)</a>
+                <a class="btn small <?= $ratingFilter === 'unsatisfied' ? 'primary' : '' ?>" href="index.php?r=customer_surveys&tab=ratings&rating=unsatisfied" style="color: var(--danger);">🔴 غير الراضين (<?= $stats['unsatisfied'] ?>)</a>
             </div>
         </div>
 
@@ -185,11 +185,11 @@ function format_delay_label(int $mins): string {
                                 </td>
                                 <td>
                                     <?php if ($isSat): ?>
-                                        <span class="badge" style="background: rgba(16, 185, 129, 0.15); color: #10b981; font-weight: 700;">
+                                        <span class="badge" style="background: rgba(16, 185, 129, 0.15); color: var(--success); font-weight: 700;">
                                             🟢 راضٍ جداً 👍
                                         </span>
                                     <?php else: ?>
-                                        <span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #ef4444; font-weight: 700;">
+                                        <span class="badge" style="background: rgba(239, 68, 68, 0.15); color: var(--danger); font-weight: 700;">
                                             🔴 غير راضٍ 👎
                                         </span>
                                     <?php endif; ?>
@@ -238,7 +238,7 @@ function format_delay_label(int $mins): string {
                     <form method="post" onsubmit="return confirm('هل تريد إرسال جميع الرسائل الجاهزة في الطابور فوراً عبر الواتساب؟');" style="margin: 0;">
                         <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
                         <input type="hidden" name="action" value="process_queue_now">
-                        <button type="submit" class="btn primary" style="background: #16a34a; border-color: #16a34a; font-weight: 700;">
+                        <button type="submit" class="btn primary" style="background: #16a34a; border-color: var(--success); font-weight: 700;">
                             🚀 إرسال كل الرسائل الجاهزة الآن
                         </button>
                     </form>
@@ -284,9 +284,9 @@ function format_delay_label(int $mins): string {
                                 <td>
                                     <strong><?= date('h:i A', strtotime($q['scheduled_at'])) ?></strong>
                                     <?php if ($isDue): ?>
-                                        <span class="badge" style="background: rgba(16, 185, 129, 0.15); color: #10b981; font-size: 11px;">حان موعدها</span>
+                                        <span class="badge" style="background: rgba(16, 185, 129, 0.15); color: var(--success); font-size: 11px;">حان موعدها</span>
                                     <?php else: ?>
-                                        <span class="badge" style="background: rgba(234, 179, 8, 0.15); color: #b45309; font-size: 11px;">قيد الانتظار</span>
+                                        <span class="badge" style="background: rgba(234, 179, 8, 0.15); color: var(--warning); font-size: 11px;">قيد الانتظار</span>
                                     <?php endif; ?>
                                 </td>
                                 <td>
@@ -300,7 +300,7 @@ function format_delay_label(int $mins): string {
                                             <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
                                             <input type="hidden" name="action" value="send_now">
                                             <input type="hidden" name="queue_id" value="<?= e($q['id']) ?>">
-                                            <button type="submit" class="btn small primary" style="background: #16a34a; border-color: #16a34a;">
+                                            <button type="submit" class="btn small primary" style="background: #16a34a; border-color: var(--success);">
                                                 إرسال الآن 🚀
                                             </button>
                                         </form>
@@ -389,8 +389,8 @@ function format_delay_label(int $mins): string {
                     <span>المتغيرات المتاحة للاستخدام في النص (اضغط للإدراج):</span>
                     <div style="display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap;">
                         <button type="button" class="badge" onclick="insertSurveyVar('{name}')" style="cursor: pointer; background: rgba(99, 102, 241, 0.15); color: #6366f1; border: none; padding: 4px 10px;">{name} : اسم العميل</button>
-                        <button type="button" class="badge" onclick="insertSurveyVar('{branch_name}')" style="cursor: pointer; background: rgba(16, 185, 129, 0.15); color: #10b981; border: none; padding: 4px 10px;">{branch_name} : اسم الفرع</button>
-                        <button type="button" class="badge" onclick="insertSurveyVar('{invoice_number}')" style="cursor: pointer; background: rgba(234, 179, 8, 0.15); color: #b45309; border: none; padding: 4px 10px;">{invoice_number} : رقم الفاتورة</button>
+                        <button type="button" class="badge" onclick="insertSurveyVar('{branch_name}')" style="cursor: pointer; background: rgba(16, 185, 129, 0.15); color: var(--success); border: none; padding: 4px 10px;">{branch_name} : اسم الفرع</button>
+                        <button type="button" class="badge" onclick="insertSurveyVar('{invoice_number}')" style="cursor: pointer; background: rgba(234, 179, 8, 0.15); color: var(--warning); border: none; padding: 4px 10px;">{invoice_number} : رقم الفاتورة</button>
                         <button type="button" class="badge" onclick="insertSurveyVar('{shop_name}')" style="cursor: pointer; background: rgba(197, 160, 89, 0.15); color: #c5a059; border: none; padding: 4px 10px;">{shop_name} : اسم المتجر (<?= e($shopName) ?>)</button>
                     </div>
                 </div>

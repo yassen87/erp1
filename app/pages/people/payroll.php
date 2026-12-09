@@ -136,64 +136,26 @@ $paymentMethodLabels = [
     background: rgba(214, 168, 68, 0.12);
 }
 .badge-attendance {
-    background: #e0f2fe;
-    color: #0369a1;
-    border: 1px solid #bae6fd;
+    background: var(--info-soft);
+    color: var(--info);
+    border: 1px solid color-mix(in srgb, var(--info) 30%, transparent);
 }
-.badge-delay {
-    background: #fee2e2;
-    color: #b91c1c;
-    border: 1px solid #fecaca;
+.badge-delay,
+.badge-deduction {
+    background: var(--danger-soft);
+    color: var(--danger);
+    border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
 }
-.badge-status-paid {
-    background: #dcfce7;
-    color: #15803d;
-    border: 1px solid #bbf7d0;
+.badge-status-paid,
+.badge-bonus {
+    background: var(--success-soft);
+    color: var(--success);
+    border: 1px solid color-mix(in srgb, var(--success) 30%, transparent);
 }
 .badge-status-unpaid {
-    background: #fef3c7;
-    color: #b45309;
-    border: 1px solid #fde68a;
-}
-.badge-bonus {
-    background: #dcfce7;
-    color: #15803d;
-    border: 1px solid #bbf7d0;
-}
-.badge-deduction {
-    background: #fee2e2;
-    color: #b91c1c;
-    border: 1px solid #fecaca;
-}
-:root[data-theme="dark"] .badge-attendance {
-    background: rgba(14, 165, 233, 0.18);
-    color: #38bdf8;
-    border: 1px solid rgba(14, 165, 233, 0.35);
-}
-:root[data-theme="dark"] .badge-delay {
-    background: rgba(239, 68, 68, 0.18);
-    color: #f87171;
-    border: 1px solid rgba(239, 68, 68, 0.35);
-}
-:root[data-theme="dark"] .badge-status-paid {
-    background: rgba(34, 197, 94, 0.18);
-    color: #4ade80;
-    border: 1px solid rgba(34, 197, 94, 0.35);
-}
-:root[data-theme="dark"] .badge-status-unpaid {
-    background: rgba(245, 158, 11, 0.18);
-    color: #fbbf24;
-    border: 1px solid rgba(245, 158, 11, 0.35);
-}
-:root[data-theme="dark"] .badge-bonus {
-    background: rgba(34, 197, 94, 0.18);
-    color: #4ade80;
-    border: 1px solid rgba(34, 197, 94, 0.35);
-}
-:root[data-theme="dark"] .badge-deduction {
-    background: rgba(239, 68, 68, 0.18);
-    color: #f87171;
-    border: 1px solid rgba(239, 68, 68, 0.35);
+    background: var(--warning-soft);
+    color: var(--warning);
+    border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
 }
 .detail-panel-wrapper {
     background: var(--surface);
@@ -372,8 +334,8 @@ $paymentMethodLabels = [
                             <br><small class="muted" style="font-size:10px;"><?= money($row['commission_calculated']) ?></small>
                         <?php endif; ?>
                     </td>
-                    <td style="padding:12px 10px; color:#16a34a;"><strong><?= money($row['additions_final']) ?></strong></td>
-                    <td style="padding:12px 10px; color:#dc2626;"><strong><?= money($row['deductions_final']) ?></strong></td>
+                    <td style="padding:12px 10px; color:var(--success);"><strong><?= money($row['additions_final']) ?></strong></td>
+                    <td style="padding:12px 10px; color:var(--danger);"><strong><?= money($row['deductions_final']) ?></strong></td>
                     <td style="padding:12px 10px; font-weight:800; font-size:14px; color:var(--primary-dark);"><?= money($row['total_payout']) ?></td>
                     <td style="padding:12px 10px; text-align:center;">
                         <?php if ($isPaid): ?>
@@ -509,11 +471,11 @@ $paymentMethodLabels = [
                 </tr>
                 <tr>
                     <td style="padding:8px 4px; color:var(--muted); border:0;">إجمالي الإضافات</td>
-                    <td style="padding:8px 4px; font-weight:700; color:#16a34a; text-align:left; border:0;">+ <?= money($row['additions_final']) ?></td>
+                    <td style="padding:8px 4px; font-weight:700; color:var(--success); text-align:left; border:0;">+ <?= money($row['additions_final']) ?></td>
                 </tr>
                 <tr>
                     <td style="padding:8px 4px; color:var(--muted); border:0;">إجمالي الخصومات</td>
-                    <td style="padding:8px 4px; font-weight:700; color:#dc2626; text-align:left; border:0;">- <?= money($row['deductions_final']) ?></td>
+                    <td style="padding:8px 4px; font-weight:700; color:var(--danger); text-align:left; border:0;">- <?= money($row['deductions_final']) ?></td>
                 </tr>
                 <tr style="border-top:2px solid var(--line);">
                     <td style="padding:10px 4px; font-weight:800; font-size:14px; border:0;">الصافي النهائي</td>
@@ -583,8 +545,8 @@ $paymentMethodLabels = [
                 <div style="background:var(--surface-soft); border-radius:10px; padding:14px; display:flex; flex-direction:column; gap:6px; font-size:13px;">
                     <div style="display:flex; justify-content:space-between;"><span style="color:var(--muted);">الراتب الأساسي</span><strong id="pay-display-basic"></strong></div>
                     <div style="display:flex; justify-content:space-between;"><span style="color:var(--muted);">العمولة</span><strong id="pay-display-commission" style="color:#2563eb;"></strong></div>
-                    <div style="display:flex; justify-content:space-between;"><span style="color:var(--muted);">الإضافات</span><strong id="pay-display-additions" style="color:#16a34a;"></strong></div>
-                    <div style="display:flex; justify-content:space-between;"><span style="color:var(--muted);">الخصومات</span><strong id="pay-display-deductions" style="color:#dc2626;"></strong></div>
+                    <div style="display:flex; justify-content:space-between;"><span style="color:var(--muted);">الإضافات</span><strong id="pay-display-additions" style="color:var(--success);"></strong></div>
+                    <div style="display:flex; justify-content:space-between;"><span style="color:var(--muted);">الخصومات</span><strong id="pay-display-deductions" style="color:var(--danger);"></strong></div>
                     <div style="display:flex; justify-content:space-between; border-top:1.5px solid var(--line); padding-top:8px; margin-top:4px;">
                         <strong>الصافي المستحق</strong>
                         <strong id="pay-display-net" style="font-size:18px; color:var(--primary-dark);"></strong>
@@ -650,8 +612,8 @@ $paymentMethodLabels = [
                     <td style="padding:12px 10px;"><span class="badge"><?= e($sp['payroll_month']) ?></span></td>
                     <td style="padding:12px 10px;"><?= money($sp['basic_salary']) ?></td>
                     <td style="padding:12px 10px; color:#2563eb;"><?= money($sp['commission']) ?></td>
-                    <td style="padding:12px 10px; color:#16a34a;"><?= money($sp['additions']) ?></td>
-                    <td style="padding:12px 10px; color:#dc2626;"><?= money($sp['deductions']) ?></td>
+                    <td style="padding:12px 10px; color:var(--success);"><?= money($sp['additions']) ?></td>
+                    <td style="padding:12px 10px; color:var(--danger);"><?= money($sp['deductions']) ?></td>
                     <td style="padding:12px 10px; font-weight:700; font-size:14px; color:var(--primary-dark);"><?= money($sp['net_payout']) ?></td>
                     <td style="padding:12px 10px;"><span class="badge"><?= e($paymentMethodLabels[$sp['payment_method']] ?? $sp['payment_method']) ?></span></td>
                     <td style="padding:12px 10px;"><?= $sp['location_name'] ? e($sp['location_name']) : '<span style="color:var(--primary); font-weight:700;">خزينة المدير</span>' ?></td>

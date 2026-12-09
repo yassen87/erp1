@@ -109,7 +109,7 @@ function calculate_age(?string $birthdate): string {
     <div class="dashboard-card-link card-sales" style="cursor: default;">
         <span class="card-icon">✅</span>
         <span class="card-label">تمت التهنئة اليوم</span>
-        <strong class="card-value" style="color: #16a34a;"><?= $sentTodayCount ?></strong>
+        <strong class="card-value" style="color: var(--success);"><?= $sentTodayCount ?></strong>
     </div>
 
     <div class="dashboard-card-link card-debts" style="cursor: default;">
@@ -163,7 +163,7 @@ function calculate_age(?string $birthdate): string {
                                 <span>إعادة إرسال لمن أُرسل لهم</span>
                             </label>
                         <?php endif; ?>
-                        <button type="submit" class="btn primary" style="box-shadow: 0 4px 12px rgba(22, 163, 74, 0.25); background: #16a34a; border-color: #16a34a;">
+                        <button type="submit" class="btn primary" style="box-shadow: 0 4px 12px rgba(22, 163, 74, 0.25); background: #16a34a; border-color: var(--success);">
                             🚀 إرسال التهنئة للجميع الآن (<?= $pendingTodayCount > 0 ? $pendingTodayCount : $totalToday ?>)
                         </button>
                     </form>
@@ -211,11 +211,11 @@ function calculate_age(?string $birthdate): string {
                                 <td><?= e($c['location_name'] ?? 'غير محدد') ?></td>
                                 <td>
                                     <?php if (!empty($c['already_sent'])): ?>
-                                        <span class="badge" style="background: rgba(22, 163, 74, 0.15); color: #16a34a; font-weight: 700;" title="<?= e($c['last_message'] ?? '') ?>">
+                                        <span class="badge" style="background: rgba(22, 163, 74, 0.15); color: var(--success); font-weight: 700;" title="<?= e($c['last_message'] ?? '') ?>">
                                             ✅ تم الإرسال <?= !empty($c['last_sent_at']) ? '('.date('h:i A', strtotime($c['last_sent_at'])).')' : '' ?>
                                         </span>
                                     <?php else: ?>
-                                        <span class="badge" style="background: rgba(234, 179, 8, 0.15); color: #b45309; font-weight: 700;">
+                                        <span class="badge" style="background: rgba(234, 179, 8, 0.15); color: var(--warning); font-weight: 700;">
                                             ⏳ بانتظار الإرسال (<?= format_time_ar($birthdaySendTime) ?>)
                                         </span>
                                     <?php endif; ?>
@@ -256,7 +256,7 @@ function calculate_age(?string $birthdate): string {
             <!-- Instant Send Alert Card -->
             <div style="background: rgba(22, 163, 74, 0.07); border: 1px solid rgba(22, 163, 74, 0.25); border-radius: 12px; padding: 16px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
                 <div>
-                    <h4 style="margin: 0 0 4px 0; color: #16a34a; display: flex; align-items: center; gap: 6px;">
+                    <h4 style="margin: 0 0 4px 0; color: var(--success); display: flex; align-items: center; gap: 6px;">
                         <span>⚡ هل تريد الإرسال فوراً الآن دون انتظار أي موعد؟</span>
                     </h4>
                     <p class="muted" style="margin: 0; font-size: 13px;">
@@ -264,7 +264,7 @@ function calculate_age(?string $birthdate): string {
                     </p>
                 </div>
                 <div>
-                    <button type="submit" form="instantSendForm" class="btn primary" style="background: #16a34a; border-color: #16a34a; font-weight: 700; box-shadow: 0 4px 10px rgba(22, 163, 74, 0.2);">
+                    <button type="submit" form="instantSendForm" class="btn primary" style="background: #16a34a; border-color: var(--success); font-weight: 700; box-shadow: 0 4px 10px rgba(22, 163, 74, 0.2);">
                         🚀 إرسال لعملاء اليوم حالاً (<?= $totalToday ?>)
                     </button>
                 </div>
@@ -324,8 +324,8 @@ function calculate_age(?string $birthdate): string {
                     <span>المتغيرات المتاحة للاستخدام في النص (اضغط للنسخ والإدراج):</span>
                     <div style="display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap;">
                         <button type="button" class="badge" onclick="insertVariable('{name}')" style="cursor: pointer; background: rgba(99, 102, 241, 0.15); color: #6366f1; border: none; padding: 4px 10px;">{name} : اسم العميل</button>
-                        <button type="button" class="badge" onclick="insertVariable('{shop_name}')" style="cursor: pointer; background: rgba(22, 163, 74, 0.15); color: #16a34a; border: none; padding: 4px 10px;">{shop_name} : اسم المتجر (<?= e($shopName) ?>)</button>
-                        <button type="button" class="badge" onclick="insertVariable('{phone}')" style="cursor: pointer; background: rgba(234, 179, 8, 0.15); color: #b45309; border: none; padding: 4px 10px;">{phone} : رقم الهاتف</button>
+                        <button type="button" class="badge" onclick="insertVariable('{shop_name}')" style="cursor: pointer; background: rgba(22, 163, 74, 0.15); color: var(--success); border: none; padding: 4px 10px;">{shop_name} : اسم المتجر (<?= e($shopName) ?>)</button>
+                        <button type="button" class="badge" onclick="insertVariable('{phone}')" style="cursor: pointer; background: rgba(234, 179, 8, 0.15); color: var(--warning); border: none; padding: 4px 10px;">{phone} : رقم الهاتف</button>
                     </div>
                 </div>
 
@@ -441,7 +441,7 @@ function calculate_age(?string $birthdate): string {
                                 <td><?= e($c['location_name'] ?? 'غير محدد') ?></td>
                                 <td>
                                     <?php if (!empty($c['already_sent'])): ?>
-                                        <span class="badge" style="background: rgba(22, 163, 74, 0.15); color: #16a34a;">✅ تم الإرسال</span>
+                                        <span class="badge" style="background: rgba(22, 163, 74, 0.15); color: var(--success);">✅ تم الإرسال</span>
                                     <?php else: ?>
                                         <span class="badge" style="background: rgba(0,0,0,0.05); color: var(--muted);">لم يُرسل بعد</span>
                                     <?php endif; ?>
@@ -539,7 +539,7 @@ function calculate_age(?string $birthdate): string {
 
             <div style="display: flex; gap: 10px; justify-content: flex-end;">
                 <button type="button" class="btn" onclick="closeSendModal()">إلغاء</button>
-                <button type="submit" class="btn primary" style="background: #16a34a; border-color: #16a34a;">🚀 إرسال الرسالة الآن</button>
+                <button type="submit" class="btn primary" style="background: #16a34a; border-color: var(--success);">🚀 إرسال الرسالة الآن</button>
             </div>
         </form>
     </div>

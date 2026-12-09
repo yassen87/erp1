@@ -259,9 +259,9 @@ $typeNames = [
     box-shadow: 0 2px 4px rgba(0,0,0,0.02);
 }
 
-.kpi-box.primary-stock { border-right: 5px solid #b98418; }
-.kpi-box.all-stock { border-right: 5px solid #0284c7; }
-.kpi-box.sold-stats { border-right: 5px solid #dc2626; }
+.kpi-box.primary-stock { border-right: 4px solid var(--primary); }
+.kpi-box.all-stock { border-right: 4px solid var(--info); }
+.kpi-box.sold-stats { border-right: 4px solid var(--danger); }
 
 .kpi-header {
     font-size: 12px;
@@ -303,8 +303,8 @@ $typeNames = [
 .qty-badge {
     font-size: 12.5px;
     font-weight: 900;
-    color: #b91c1c;
-    background: #fee2e2;
+    color: var(--danger);
+    background: var(--danger-soft);
     padding: 2px 8px;
     border-radius: 6px;
     display: inline-block;
@@ -382,7 +382,7 @@ $typeNames = [
     <!-- جدول اختيار الصنف إذا كان هناك أكثر من نتيجة مطابقة -->
     <?php if (!empty($multipleMatches)): ?>
         <div style="background: var(--surface, #ffffff); border: 1.5px solid #f59e0b; border-radius: 14px; padding: 18px 20px; box-shadow: 0 2px 6px rgba(245, 158, 11, 0.1);">
-            <div style="font-weight: 800; font-size: 14px; color: #92400e; margin-bottom: 12px;">
+            <div style="font-weight: 800; font-size: 14px; color: var(--warning); margin-bottom: 12px;">
                 ⚠️ يوجد أكثر من صنف يتطابق مع بحثك عن "<?= e($query) ?>". اختر الصنف الدقيق الذي ترغب في عرض مبيعاته وفواتيره:
             </div>
             <div style="overflow-x: auto;">
@@ -490,14 +490,14 @@ $typeNames = [
                     <span>إجمالي المباع والمنصرف بالفواتير:</span>
                     <span>🧾 مبيعات</span>
                 </div>
-                <div class="kpi-big-num" style="color: #dc2626;">
+                <div class="kpi-big-num" style="color: var(--danger);">
                     <?= qty($allSold) ?> <span style="font-size: 15px; font-weight: 700;"><?= e($unitLabel) ?></span>
                 </div>
                 <div class="kpi-details">
                     بيع مباشر: <strong><?= qty($directSold) ?> <?= e($unitLabel) ?></strong> | داخل خلطات عطور: <strong><?= qty($mixSold) ?> <?= e($unitLabel) ?></strong>
                 </div>
                 <div class="kpi-details" style="margin-top: 4px;">
-                    إجمالي القيمة: <strong style="color: #15803d;"><?= money($totalRevenue) ?></strong> | خرج في: <strong><?= count($uniqueInvoiceIds) ?> فاتورة</strong>
+                    إجمالي القيمة: <strong style="color: var(--success);"><?= money($totalRevenue) ?></strong> | خرج في: <strong><?= count($uniqueInvoiceIds) ?> فاتورة</strong>
                 </div>
             </div>
         </div>
@@ -543,7 +543,7 @@ $typeNames = [
                                 <tr style="<?= $isVoid ? 'opacity: 0.6;' : '' ?>">
                                     <td style="padding: 10px 12px;"><?= $idx + 1 ?></td>
                                     <td style="padding: 10px 12px;">
-                                        <a href="index.php?r=invoice_view&id=<?= (int)$inv['invoice_id'] ?>" target="_blank" style="font-weight: 800; color: #b45309; text-decoration: underline;">
+                                        <a href="index.php?r=invoice_view&id=<?= (int)$inv['invoice_id'] ?>" target="_blank" style="font-weight: 800; color: var(--warning); text-decoration: underline;">
                                             <?= e($inv['invoice_number']) ?>
                                         </a>
                                         <?php if ($isVoid): ?>
@@ -566,7 +566,7 @@ $typeNames = [
                                         <?php if ($inv['line_type'] === 'product'): ?>
                                             <span class="badge" style="background: #e0e7ff; color: #3730a3; font-size: 10.5px;">بيع مباشر</span>
                                         <?php else: ?>
-                                            <span class="badge" style="background: #fef3c7; color: #92400e; font-size: 10.5px;">داخل خلطة عطر</span>
+                                            <span class="badge" style="background: var(--warning-soft); color: var(--warning); font-size: 10.5px;">داخل خلطة عطر</span>
                                         <?php endif; ?>
                                         <div style="font-size: 11px; color: var(--muted, #64748b); margin-top: 3px; max-width: 280px; line-height: 1.3;">
                                             <?= e($inv['line_description']) ?>

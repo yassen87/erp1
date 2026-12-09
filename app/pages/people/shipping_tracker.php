@@ -60,7 +60,7 @@ foreach (pdo()->query("SELECT s.shipping_status, COUNT(*) AS cnt FROM invoice_sh
         <div style="font-size: 22px; font-weight: 900; margin-top: 4px; color: var(--ink);"><?= $counts['total'] ?></div>
     </a>
     <a href="index.php?r=shipping_tracker&status=preparing" class="card" style="padding: 14px; text-decoration: none; color: inherit; text-align: center; border-right: 4px solid #f59e0b; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow);">
-        <div style="font-size: 11.5px; color: #f59e0b; font-weight: bold;">⏳ قيد التجهيز</div>
+        <div style="font-size: 11.5px; color: var(--warning); font-weight: bold;">⏳ قيد التجهيز</div>
         <div style="font-size: 22px; font-weight: 900; margin-top: 4px; color: var(--ink);"><?= $counts['preparing'] ?></div>
     </a>
     <a href="index.php?r=shipping_tracker&status=shipped" class="card" style="padding: 14px; text-decoration: none; color: inherit; text-align: center; border-right: 4px solid #0284c7; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow);">
@@ -68,11 +68,11 @@ foreach (pdo()->query("SELECT s.shipping_status, COUNT(*) AS cnt FROM invoice_sh
         <div style="font-size: 22px; font-weight: 900; margin-top: 4px; color: var(--ink);"><?= $counts['shipped'] ?></div>
     </a>
     <a href="index.php?r=shipping_tracker&status=delivered" class="card" style="padding: 14px; text-decoration: none; color: inherit; text-align: center; border-right: 4px solid #10b981; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow);">
-        <div style="font-size: 11.5px; color: #10b981; font-weight: bold;">✅ تم التسليم بنجاح</div>
+        <div style="font-size: 11.5px; color: var(--success); font-weight: bold;">✅ تم التسليم بنجاح</div>
         <div style="font-size: 22px; font-weight: 900; margin-top: 4px; color: var(--ink);"><?= $counts['delivered'] ?></div>
     </a>
     <a href="index.php?r=shipping_tracker&status=returned" class="card" style="padding: 14px; text-decoration: none; color: inherit; text-align: center; border-right: 4px solid #ef4444; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow);">
-        <div style="font-size: 11.5px; color: #ef4444; font-weight: bold;">❌ المرتجعات</div>
+        <div style="font-size: 11.5px; color: var(--danger); font-weight: bold;">❌ المرتجعات</div>
         <div style="font-size: 22px; font-weight: 900; margin-top: 4px; color: var(--ink);"><?= $counts['returned'] ?></div>
     </a>
 </div>
@@ -129,7 +129,7 @@ foreach (pdo()->query("SELECT s.shipping_status, COUNT(*) AS cnt FROM invoice_sh
                 </div>
 
                 <div style="display: flex; gap: 15px; margin-top: 12px; font-size: 14px; font-weight: 800; color: var(--ink);">
-                    <div>المطلوب تحصيله (COD): <span id="scanned-cod-amount" style="color: #059669; font-size: 17px;"></span></div>
+                    <div>المطلوب تحصيله (COD): <span id="scanned-cod-amount" style="color: var(--success); font-size: 17px;"></span></div>
                     <div>إجمالي الأوردر: <span id="scanned-total-amount"></span></div>
                 </div>
             </div>
@@ -266,7 +266,7 @@ foreach (pdo()->query("SELECT s.shipping_status, COUNT(*) AS cnt FROM invoice_sh
                             <?php if ($cod <= 0.001): ?>
                                 <span class="badge success" style="font-size: 11px;">مدفوع بالكامل</span>
                             <?php else: ?>
-                                <strong style="color: #059669; font-size: 14px;"><?= number_format($cod, 2) ?></strong> ج.م
+                                <strong style="color: var(--success); font-size: 14px;"><?= number_format($cod, 2) ?></strong> ج.م
                             <?php endif; ?>
                         </td>
                         <td>
@@ -414,7 +414,7 @@ function renderScannedOrder(ord) {
             itemsList.appendChild(tag);
         });
     } else {
-        itemsList.innerHTML = '<span style="color:#64748b; font-size:12px;">لم يتم تسجيل أصناف مفصلة</span>';
+        itemsList.innerHTML = '<span style="color:var(--muted); font-size:12px;">لم يتم تسجيل أصناف مفصلة</span>';
     }
 
     // Scroll smoothly to scanned order card

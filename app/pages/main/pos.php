@@ -776,11 +776,11 @@ table.cart-table td:last-child  { border-radius: 10px 0 0 10px; }
 }
 /* ===== تحديد المخزون في القائمة المنسدلة ===== */
 option.out-of-stock {
-    color: #dc2626 !important;
+    color: var(--danger) !important;
     font-weight: 700;
 }
 option.low-stock {
-    color: #d97706 !important;
+    color: var(--warning) !important;
     font-weight: 700;
 }
 #stock-warning-bar {
@@ -794,19 +794,19 @@ option.low-stock {
 }
 #stock-warning-bar.out {
     background: rgba(220,38,38,0.10);
-    color: #dc2626;
+    color: var(--danger);
     border: 1.5px solid rgba(220,38,38,0.25);
     display: block;
 }
 #stock-warning-bar.low {
     background: rgba(217,119,6,0.10);
-    color: #d97706;
+    color: var(--warning);
     border: 1.5px solid rgba(217,119,6,0.25);
     display: block;
 }
 #stock-warning-bar.ok {
     background: rgba(22,163,74,0.08);
-    color: #16a34a;
+    color: var(--success);
     border: 1.5px solid rgba(22,163,74,0.2);
     display: block;
 }
@@ -1101,7 +1101,7 @@ option.low-stock {
             <div style="font-size: 11px; color: var(--muted); font-weight: 700;">الفرع النشط حالياً في الكاشير (رصيد المخزون والباركود):</div>
             <div style="font-size: 16px; font-weight: 800; color: var(--gold-dark); display: flex; align-items: center; gap: 8px;">
                 <span><?= e($currentLocationName) ?></span>
-                <span class="badge" style="background: rgba(16,185,129,0.15); color: #059669; font-size: 11px; padding: 2px 8px; border-radius: 6px;">نشط 🟢</span>
+                <span class="badge" style="background: rgba(16,185,129,0.15); color: var(--success); font-size: 11px; padding: 2px 8px; border-radius: 6px;">نشط 🟢</span>
             </div>
         </div>
     </div>
@@ -1215,7 +1215,7 @@ option.low-stock {
                 </label>
                 <div style="grid-column: span 2; display: flex; align-items: center; justify-content: space-between; background: rgba(16, 185, 129, 0.08); padding: 8px 12px; border-radius: 8px; border: 1.5px dashed #10b981; margin: 2px 0;">
                     <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; margin: 0; font-size: 13px; font-weight: 700; color: #065f46;">
-                        <input type="checkbox" id="add-prod-is-gift" style="width: 18px; height: 18px; accent-color: #10b981;" onchange="onAddProdGiftToggle(this.checked)">
+                        <input type="checkbox" id="add-prod-is-gift" style="width: 18px; height: 18px; accent-color: var(--success);" onchange="onAddProdGiftToggle(this.checked)">
                         <span>🎁 صرف هذا المنتج كهدية / عينة (السعر 0 وبدون خصم مخزون)</span>
                     </label>
                     <span id="add-prod-gift-badge" style="display: none; background: #10b981; color: #fff; font-size: 11px; font-weight: bold; padding: 2px 8px; border-radius: 6px;">هدية مفعلة</span>
@@ -1253,7 +1253,7 @@ option.low-stock {
                 </label>
                 <div style="grid-column: span 2; display: flex; align-items: center; justify-content: space-between; background: rgba(16, 185, 129, 0.08); padding: 8px 12px; border-radius: 8px; border: 1.5px dashed #10b981; margin: 2px 0;">
                     <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; margin: 0; font-size: 13px; font-weight: 700; color: #065f46;">
-                        <input type="checkbox" id="add-recipe-is-gift" style="width: 18px; height: 18px; accent-color: #10b981;" onchange="onAddRecipeGiftToggle(this.checked)">
+                        <input type="checkbox" id="add-recipe-is-gift" style="width: 18px; height: 18px; accent-color: var(--success);" onchange="onAddRecipeGiftToggle(this.checked)">
                         <span>🎁 صرف هذه التركيبة كهدية / عينة (السعر 0 وبدون خصم مخزون)</span>
                     </label>
                     <span id="add-recipe-gift-badge" style="display: none; background: #10b981; color: #fff; font-size: 11px; font-weight: bold; padding: 2px 8px; border-radius: 6px;">هدية مفعلة</span>
@@ -1407,7 +1407,7 @@ option.low-stock {
                 <small id="mix-default-note" class="muted" style="grid-column: span 4; display: block; min-height: 18px;"></small>
                 <div style="grid-column: span 4; display: flex; align-items: center; justify-content: space-between; background: rgba(16, 185, 129, 0.08); padding: 8px 12px; border-radius: 8px; border: 1.5px dashed #10b981; margin: 4px 0;">
                     <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; margin: 0; font-size: 13px; font-weight: 700; color: #065f46;">
-                        <input type="checkbox" id="add-mix-is-gift" style="width: 18px; height: 18px; accent-color: #10b981;" onchange="onAddMixGiftToggle(this.checked)">
+                        <input type="checkbox" id="add-mix-is-gift" style="width: 18px; height: 18px; accent-color: var(--success);" onchange="onAddMixGiftToggle(this.checked)">
                         <span>🎁 صرف هذه التركيبة الفورية كهدية / عينة (السعر 0 وبدون خصم مخزون)</span>
                     </label>
                     <span id="add-mix-gift-badge" style="display: none; background: #10b981; color: #fff; font-size: 11px; font-weight: bold; padding: 2px 8px; border-radius: 6px;">هدية مفعلة</span>
@@ -1483,7 +1483,7 @@ option.low-stock {
                     <div style="display: flex; align-items: center; gap: 12px;">
                         <div style="text-align: left; background: var(--surface); padding: 4px 12px; border-radius: 8px; border: 1px solid var(--gold);">
                             <span style="font-size: 11px; color: var(--muted); display: block;">رصيد الاستبدال المتاح</span>
-                            <strong id="exchange-credit-badge" style="font-size: 16px; color: #16a34a; font-weight: 900;">0.00 ج.م</strong>
+                            <strong id="exchange-credit-badge" style="font-size: 16px; color: var(--success); font-weight: 900;">0.00 ج.م</strong>
                         </div>
                         <button type="button" class="btn small danger" onclick="cancelExchange()" style="padding: 6px 12px; font-size: 12px; border-radius: 8px; font-weight: 700;" title="إلغاء وضع الاستبدال">✖ إلغاء الاستبدال</button>
                     </div>
@@ -1557,12 +1557,12 @@ option.low-stock {
 
                     <!-- Active Exchange Badge in Side Panel -->
                     <div id="side-exchange-active-box" style="display: none; margin-top: 10px; padding-top: 8px; border-top: 1px dashed rgba(201,168,76,0.4); font-size: 12px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; color: #16a34a; font-weight: 800;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; color: var(--success); font-weight: 800;">
                             <span>رصيد الاستبدال المفعل:</span>
                             <strong id="side-exchange-credit-val" style="font-size: 14px;">0.00 ج.م</strong>
                         </div>
                         <div style="font-size: 11px; color: var(--muted); margin-top: 3px;" id="side-exchange-invoice-info"></div>
-                        <button type="button" onclick="cancelExchange()" style="margin-top: 6px; width: 100%; background: rgba(220,38,38,0.12); border: 1px solid rgba(220,38,38,0.35); color: #dc2626; border-radius: 6px; padding: 4px; font-size: 11px; font-weight: 700; cursor: pointer;">✖ إلغاء وضع الاستبدال</button>
+                        <button type="button" onclick="cancelExchange()" style="margin-top: 6px; width: 100%; background: rgba(220,38,38,0.12); border: 1px solid rgba(220,38,38,0.35); color: var(--danger); border-radius: 6px; padding: 4px; font-size: 11px; font-weight: 700; cursor: pointer;">✖ إلغاء وضع الاستبدال</button>
                     </div>
                 </div>
 
@@ -1650,7 +1650,7 @@ option.low-stock {
                         <span>خصم الفاتورة:</span>
                         <strong id="lbl-discount">0.00 ج.م</strong>
                     </div>
-                    <div class="receipt-row" id="row-exchange-credit" style="color: #16a34a; display: none;">
+                    <div class="receipt-row" id="row-exchange-credit" style="color: var(--success); display: none;">
                         <span>رصيد الاستبدال (المرتجع):</span>
                         <strong id="lbl-exchange-credit">- 0.00 ج.م</strong>
                     </div>
@@ -1721,7 +1721,7 @@ option.low-stock {
                 </div>
                 <div>
                     <span style="font-size: 11.5px; color: var(--muted); display: block;">إجمالي قيمة المرتجع / المستبدل</span>
-                    <strong id="selected-return-items-total" style="font-size: 17px; color: #16a34a; font-weight: 900;">0.00 ج.م</strong>
+                    <strong id="selected-return-items-total" style="font-size: 17px; color: var(--success); font-weight: 900;">0.00 ج.م</strong>
                 </div>
             </div>
             <div style="display: flex; gap: 10px;">
@@ -1740,14 +1740,14 @@ option.low-stock {
 <div id="direct-return-confirm-modal" class="modal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); backdrop-filter: blur(4px); z-index: 10000; justify-content: center; align-items: center;">
     <div class="modal-content" style="background: var(--surface); border: 2px solid #ef4444; border-radius: 16px; width: 92%; max-width: 460px; padding: 22px; box-shadow: 0 20px 40px rgba(0,0,0,0.5);">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; border-bottom: 1px solid rgba(239,68,68,0.3); padding-bottom: 8px;">
-            <h3 style="margin: 0; color: #ef4444; font-size: 16px; font-weight: 800;">تأكيد الاسترجاع المباشر</h3>
+            <h3 style="margin: 0; color: var(--danger); font-size: 16px; font-weight: 800;">تأكيد الاسترجاع المباشر</h3>
             <span onclick="closeDirectReturnModal()" style="font-size: 24px; cursor: pointer; color: var(--muted);">&times;</span>
         </div>
         <div style="display: grid; gap: 12px;">
             <div style="background: rgba(239,68,68,0.08); border: 1px solid rgba(239,68,68,0.2); border-radius: 10px; padding: 12px; font-size: 13px;">
                 <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
                     <span>إجمالي قيمة المرتجع:</span>
-                    <strong id="direct-return-total-amount" style="color: #ef4444; font-size: 15px;">0.00 ج.م</strong>
+                    <strong id="direct-return-total-amount" style="color: var(--danger); font-size: 15px;">0.00 ج.م</strong>
                 </div>
                 <div style="font-size: 11.5px; color: var(--muted);" id="direct-return-summary-text"></div>
             </div>
@@ -1826,7 +1826,7 @@ option.low-stock {
                     <span style="font-size: 11.5px; color: var(--muted); display: block;">سعر العرض المحدد</span>
                     <strong id="offer-customizer-price-display" style="font-size: 18px; color: var(--gold-dark); font-weight: 900;">0.00 ج.م</strong>
                 </div>
-                <div id="offer-customizer-saving-badge" style="background: rgba(16,185,129,0.15); color: #10b981; padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 800; border: 1px solid rgba(16,185,129,0.3);">
+                <div id="offer-customizer-saving-badge" style="background: rgba(16,185,129,0.15); color: var(--success); padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 800; border: 1px solid rgba(16,185,129,0.3);">
                 </div>
             </div>
             <div style="display: flex; gap: 10px;">
@@ -1881,12 +1881,12 @@ option.low-stock {
             <div id="bundle-offer-preview-box" style="display: none; background: rgba(16,185,129,0.08); border: 1.5px solid rgba(16,185,129,0.3); border-radius: 10px; padding: 12px; font-size: 13px;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                     <div>
-                        <strong style="color: #059669; font-size: 14px;" id="bundle-preview-title"></strong>
+                        <strong style="color: var(--success); font-size: 14px;" id="bundle-preview-title"></strong>
                         <div style="font-size: 12px; color: var(--muted);" id="bundle-preview-desc"></div>
                     </div>
                     <div style="text-align: left;">
                         <span style="font-size: 11px; color: var(--muted); display: block;">سعر الباكدج المخفض</span>
-                        <strong style="font-size: 17px; color: #059669;" id="bundle-preview-price"></strong>
+                        <strong style="font-size: 17px; color: var(--success);" id="bundle-preview-price"></strong>
                     </div>
                 </div>
             </div>
@@ -2478,7 +2478,7 @@ option.low-stock {
             });
             html += `</ul>`;
             if (parseFloat(before) > parseFloat(price)) {
-                html += `<div style="margin-top:6px; font-size:11.5px; color:#059669; font-weight:700;">✨ السعر الأصلي: ${before} ج.م — السعر في العرض: ${price} ج.م</div>`;
+                html += `<div style="margin-top:6px; font-size:11.5px; color:var(--success); font-weight:700;">✨ السعر الأصلي: ${before} ج.م — السعر في العرض: ${price} ج.م</div>`;
             }
             preview.innerHTML = html;
             preview.style.display = 'block';
@@ -3279,7 +3279,7 @@ option.low-stock {
 
             let giftToggleBtn = '';
             if (item.type !== 'offer') {
-                giftToggleBtn = `<button type="button" class="btn small" onclick="toggleGift(${index})" style="padding: 2px 8px; font-size: 11px; border-radius: 6px; font-weight: 700; ${isGift ? 'background: rgba(220,38,38,0.1); color: #dc2626; border: 1px solid rgba(220,38,38,0.3);' : 'background: rgba(16,185,129,0.12); color: #047857; border: 1px solid rgba(16,185,129,0.35);'}" title="${isGift ? 'إلغاء وضع الهدية واستعادة السعر الأصلي' : 'صرف هذا الصنف كهدية مجانية (السعر 0 وبدون خصم من المخزون)'}">
+                giftToggleBtn = `<button type="button" class="btn small" onclick="toggleGift(${index})" style="padding: 2px 8px; font-size: 11px; border-radius: 6px; font-weight: 700; ${isGift ? 'background: rgba(220,38,38,0.1); color: var(--danger); border: 1px solid rgba(220,38,38,0.3);' : 'background: rgba(16,185,129,0.12); color: #047857; border: 1px solid rgba(16,185,129,0.35);'}" title="${isGift ? 'إلغاء وضع الهدية واستعادة السعر الأصلي' : 'صرف هذا الصنف كهدية مجانية (السعر 0 وبدون خصم من المخزون)'}">
                     ${isGift ? '✖ إلغاء الهدية' : '🎁 صرف كهدية'}
                 </button>`;
             }
@@ -3292,7 +3292,7 @@ option.low-stock {
                     const tips = [];
                     if (priceChanged) tips.push('سعر معدّل: ' + item.defaultPrice + ' → ' + item.price + ' ج.م');
                     if (gramsChanged) tips.push('جرامات معدّلة');
-                    warningBadge = `<span title="${tips.join(' | ')}" style="display:inline-flex;align-items:center;gap:3px;background:rgba(245,158,11,0.15);color:#b45309;border:1px solid rgba(245,158,11,0.4);border-radius:6px;padding:1px 7px;font-size:10px;font-weight:800;margin-right:5px;cursor:help;">⚠️ معدّل</span>`;
+                    warningBadge = `<span title="${tips.join(' | ')}" style="display:inline-flex;align-items:center;gap:3px;background:rgba(245,158,11,0.15);color:var(--warning);border:1px solid rgba(245,158,11,0.4);border-radius:6px;padding:1px 7px;font-size:10px;font-weight:800;margin-right:5px;cursor:help;">⚠️ معدّل</span>`;
                 }
             }
 

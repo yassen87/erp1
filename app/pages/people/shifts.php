@@ -159,30 +159,30 @@ foreach ($activeLocations as $loc) {
     <?php 
     $totalDebt = $ld['debt_cash'] + $ld['debt_instapay'] + $ld['debt_vodafone'];
     if ($totalDebt > 0): ?>
-    <div style="background:rgba(245,158,11,0.07); border:1.5px solid #f59e0b; border-radius:10px; padding:12px 16px; margin-bottom:14px;">
-        <div style="font-size:12px; font-weight:700; color:#92400e; margin-bottom:10px;">🏦 مدفوعات من مديونية العملاء خلال الشيفت</div>
+    <div style="background:var(--warning-soft); border:1px solid color-mix(in srgb, var(--warning) 34%, transparent); border-radius:10px; padding:12px 16px; margin-bottom:14px;">
+        <div style="font-size:12px; font-weight:700; color:var(--warning); margin-bottom:10px;">🏦 مدفوعات من مديونية العملاء خلال الشيفت</div>
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px,1fr)); gap:8px;">
             <?php if ($ld['debt_cash'] > 0): ?>
-            <div style="background:#fff7ed; border-radius:8px; padding:10px; text-align:center; border:1px solid #fed7aa;">
-                <div style="font-size:11px; color:#92400e; margin-bottom:3px;">💵 كاش من المديونية</div>
-                <strong style="font-size:14px; color:#b45309;"><?= money($ld['debt_cash']) ?></strong>
+            <div style="background:var(--surface); border-radius:8px; padding:10px; text-align:center; border:1px solid color-mix(in srgb, var(--warning) 28%, var(--line));">
+                <div style="font-size:11px; color:var(--warning); margin-bottom:3px;">💵 كاش من المديونية</div>
+                <strong style="font-size:14px; color:var(--warning);"><?= money($ld['debt_cash']) ?></strong>
             </div>
             <?php endif; ?>
             <?php if ($ld['debt_instapay'] > 0): ?>
-            <div style="background:#fff7ed; border-radius:8px; padding:10px; text-align:center; border:1px solid #fed7aa;">
-                <div style="font-size:11px; color:#92400e; margin-bottom:3px;">📱 إنستا باي من المديونية</div>
-                <strong style="font-size:14px; color:#b45309;"><?= money($ld['debt_instapay']) ?></strong>
+            <div style="background:var(--surface); border-radius:8px; padding:10px; text-align:center; border:1px solid color-mix(in srgb, var(--warning) 28%, var(--line));">
+                <div style="font-size:11px; color:var(--warning); margin-bottom:3px;">📱 إنستا باي من المديونية</div>
+                <strong style="font-size:14px; color:var(--warning);"><?= money($ld['debt_instapay']) ?></strong>
             </div>
             <?php endif; ?>
             <?php if ($ld['debt_vodafone'] > 0): ?>
-            <div style="background:#fff7ed; border-radius:8px; padding:10px; text-align:center; border:1px solid #fed7aa;">
-                <div style="font-size:11px; color:#92400e; margin-bottom:3px;">📞 فودافون من المديونية</div>
-                <strong style="font-size:14px; color:#b45309;"><?= money($ld['debt_vodafone']) ?></strong>
+            <div style="background:var(--surface); border-radius:8px; padding:10px; text-align:center; border:1px solid color-mix(in srgb, var(--warning) 28%, var(--line));">
+                <div style="font-size:11px; color:var(--warning); margin-bottom:3px;">📞 فودافون من المديونية</div>
+                <strong style="font-size:14px; color:var(--warning);"><?= money($ld['debt_vodafone']) ?></strong>
             </div>
             <?php endif; ?>
-            <div style="background:#fef3c7; border-radius:8px; padding:10px; text-align:center; border:1px solid #fbbf24;">
-                <div style="font-size:11px; color:#92400e; font-weight:700; margin-bottom:3px;">📊 إجمالي تحصيل الديون</div>
-                <strong style="font-size:15px; color:#b45309;"><?= money($totalDebt) ?></strong>
+            <div style="background:var(--surface); border-radius:8px; padding:10px; text-align:center; border:1px solid var(--warning);">
+                <div style="font-size:11px; color:var(--warning); font-weight:700; margin-bottom:3px;">📊 إجمالي تحصيل الديون</div>
+                <strong style="font-size:15px; color:var(--warning);"><?= money($totalDebt) ?></strong>
             </div>
         </div>
     </div>
@@ -315,7 +315,7 @@ foreach ($activeLocations as $loc) {
 
 <?php if ($editShift): ?>
 <div class="panel" style="border-right:4px solid #f59e0b; margin-bottom:14px;">
-    <h4 style="margin-top:0; color:#b45309;">✏️ تعديل شيفت #<?= e($editShift['id']) ?></h4>
+    <h4 style="margin-top:0; color:var(--warning);">✏️ تعديل شيفت #<?= e($editShift['id']) ?></h4>
     <form method="post" style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end;">
         <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
         <input type="hidden" name="action" value="update">

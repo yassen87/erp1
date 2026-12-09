@@ -144,10 +144,10 @@ $saveFormAction = 'index.php?r=customers_debts' . ($saveQueryParams ? '&' . http
 <section class="panel" id="debt-whatsapp-panel" style="border: 1.5px solid rgba(37, 211, 102, 0.45); background: linear-gradient(135deg, rgba(37, 211, 102, 0.06) 0%, transparent 100%), var(--surface);">
     <div class="toolbar" style="justify-content: space-between; margin-bottom: 12px; gap: 10px; flex-wrap: wrap;">
         <div>
-            <h3 style="margin: 0; color: #16a34a;">💬 ربط الديون المفتوحة بالواتساب</h3>
+            <h3 style="margin: 0; color: var(--success);">💬 ربط الديون المفتوحة بالواتساب</h3>
             <p class="muted" style="margin: 4px 0 0; font-size: 12.5px;">حدد الحد الأدنى للمبلغ واكتب الرسالة الخاصة بك لإرسالها للعملاء الذين يتجاوز إجمالي دينهم المفتوح هذا المبلغ (أكثر من المبلغ المحدد).</p>
         </div>
-        <span class="badge" id="debt-wa-eligible-badge" style="background: rgba(37, 211, 102, 0.15); color: #15803d; font-weight: 800;">0 عميل مطابق</span>
+        <span class="badge" id="debt-wa-eligible-badge" style="background: rgba(37, 211, 102, 0.15); color: var(--success); font-weight: 800;">0 عميل مطابق</span>
     </div>
 
     <form method="post" action="<?= e($saveFormAction) ?>" id="debt-wa-form" style="display: grid; gap: 12px;">

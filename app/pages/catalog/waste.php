@@ -237,8 +237,8 @@ foreach ($rows as $r) {
 }
 .waste-chip:hover {
     background: rgba(239, 68, 68, 0.1);
-    color: #dc2626;
-    border-color: #dc2626;
+    color: var(--danger);
+    border-color: var(--danger);
 }
 </style>
 
@@ -261,14 +261,14 @@ foreach ($rows as $r) {
     <div class="waste-kpi-card alert">
         <div class="waste-kpi-icon">🗑️</div>
         <div>
-            <div class="waste-kpi-num" style="color: #dc2626;"><?= number_format($totalWasteCount) ?></div>
+            <div class="waste-kpi-num" style="color: var(--danger);"><?= number_format($totalWasteCount) ?></div>
             <div class="waste-kpi-label">إجمالي عمليات الهالك المسجلة</div>
         </div>
     </div>
     <div class="waste-kpi-card">
         <div class="waste-kpi-icon">🧪</div>
         <div>
-            <div class="waste-kpi-num" style="color: #d97706;"><?= qty($oilWasteGrams) ?> جم</div>
+            <div class="waste-kpi-num" style="color: var(--warning);"><?= qty($oilWasteGrams) ?> جم</div>
             <div class="waste-kpi-label">إجمالي هالك الزيوت العطرية</div>
         </div>
     </div>
@@ -282,7 +282,7 @@ foreach ($rows as $r) {
     <div class="waste-kpi-card">
         <div class="waste-kpi-icon">📦</div>
         <div>
-            <div class="waste-kpi-num" style="color: #059669;"><?= qty($productWasteUnits) ?> قطعة</div>
+            <div class="waste-kpi-num" style="color: var(--success);"><?= qty($productWasteUnits) ?> قطعة</div>
             <div class="waste-kpi-label">إجمالي هالك المنتجات الجاهزة</div>
         </div>
     </div>
@@ -365,7 +365,7 @@ foreach ($rows as $r) {
 
                 <div style="text-align: left; background: #fff; border: 1.5px solid rgba(37,99,235,0.3); border-radius: 10px; padding: 8px 16px;">
                     <div style="font-size: 11px; font-weight: 700; color: var(--muted);">المخزون المتاح في الفرع:</div>
-                    <div style="font-size: 18px; font-weight: 800; color: #059669;" id="sel-prod-stock">0.00</div>
+                    <div style="font-size: 18px; font-weight: 800; color: var(--success);" id="sel-prod-stock">0.00</div>
                 </div>
             </div>
 
@@ -432,7 +432,7 @@ foreach ($rows as $r) {
                             <td><?= e(format_datetime($r['created_at'])) ?></td>
                             <td><strong><?= e($r['product_name']) ?></strong></td>
                             <td><?= e($r['location_name']) ?></td>
-                            <td style="color: #dc2626; font-weight: 800; font-size: 14px;" dir="ltr">
+                            <td style="color: var(--danger); font-weight: 800; font-size: 14px;" dir="ltr">
                                 -<?= e(qty($r['quantity'])) ?>
                             </td>
                             <td><?= e($r['reason']) ?></td>

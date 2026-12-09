@@ -292,9 +292,9 @@ $productTypes = [
 
 /* الشارات الزمنية والحالات */
 .badge-time-recent {
-    background: #dcfce7;
-    color: #166534;
-    border: 1px solid #bbf7d0;
+    background: var(--success-soft);
+    color: var(--success);
+    border: 1px solid color-mix(in srgb, var(--success) 30%, transparent);
     padding: 3px 8px;
     border-radius: 6px;
     font-size: 11px;
@@ -305,9 +305,9 @@ $productTypes = [
 }
 
 .badge-time-mid {
-    background: #fef9c3;
-    color: #854d0e;
-    border: 1px solid #fef08a;
+    background: var(--warning-soft);
+    color: var(--warning);
+    border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
     padding: 3px 8px;
     border-radius: 6px;
     font-size: 11px;
@@ -318,9 +318,9 @@ $productTypes = [
 }
 
 .badge-time-old {
-    background: var(--surface-soft, #f1f5f9);
-    color: var(--muted, #475569);
-    border: 1px solid var(--line, #e2e8f0);
+    background: var(--surface-soft);
+    color: var(--muted);
+    border: 1px solid var(--line);
     padding: 3px 8px;
     border-radius: 6px;
     font-size: 11px;
@@ -331,9 +331,9 @@ $productTypes = [
 }
 
 .badge-time-never {
-    background: #fee2e2;
-    color: #991b1b;
-    border: 1px solid #fecaca;
+    background: var(--danger-soft);
+    color: var(--danger);
+    border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
     padding: 3px 8px;
     border-radius: 6px;
     font-size: 11px;
@@ -344,9 +344,9 @@ $productTypes = [
 }
 
 .badge-type-oil {
-    background: #ecfdf5;
-    color: #065f46;
-    border: 1px solid #a7f3d0;
+    background: var(--success-soft);
+    color: var(--success);
+    border: 1px solid color-mix(in srgb, var(--success) 28%, transparent);
     padding: 2px 7px;
     border-radius: 5px;
     font-size: 11px;
@@ -354,9 +354,9 @@ $productTypes = [
 }
 
 .badge-type-bottle {
-    background: #f0fdf4;
-    color: #15803d;
-    border: 1px solid #bbf7d0;
+    background: var(--primary-soft);
+    color: var(--primary-dark);
+    border: 1px solid color-mix(in srgb, var(--primary) 28%, transparent);
     padding: 2px 7px;
     border-radius: 5px;
     font-size: 11px;
@@ -440,7 +440,7 @@ $productTypes = [
 }
 
 .val-positive { color: #166534; }
-.val-negative { color: #dc2626; }
+.val-negative { color: var(--danger); }
 .val-sales    { color: #7c3aed; }
 .val-waste    { color: #991b1b; }
 .val-added    { color: #1e40af; }
@@ -507,7 +507,7 @@ $productTypes = [
 
 :root[data-theme="dark"] .badge-time-mid {
     background: rgba(245, 158, 11, 0.18) !important;
-    color: #fbbf24 !important;
+    color: var(--warning) !important;
     border-color: rgba(251, 191, 36, 0.38) !important;
 }
 
@@ -519,7 +519,7 @@ $productTypes = [
 
 :root[data-theme="dark"] .badge-time-never {
     background: rgba(239, 68, 68, 0.17) !important;
-    color: #f87171 !important;
+    color: var(--danger) !important;
     border-color: rgba(248, 113, 113, 0.38) !important;
 }
 
@@ -530,7 +530,7 @@ $productTypes = [
 }
 
 :root[data-theme="dark"] .val-positive { color: #4ade80 !important; }
-:root[data-theme="dark"] .val-negative { color: #f87171 !important; }
+:root[data-theme="dark"] .val-negative { color: var(--danger) !important; }
 :root[data-theme="dark"] .val-sales    { color: #c084fc !important; }
 :root[data-theme="dark"] .val-waste    { color: #fb7185 !important; }
 :root[data-theme="dark"] .val-added    { color: #60a5fa !important; }
@@ -540,7 +540,7 @@ $productTypes = [
     border-color: rgba(245, 158, 11, 0.4) !important;
 }
 :root[data-theme="dark"] .stock-multi-match-title {
-    color: #fbbf24 !important;
+    color: var(--warning) !important;
 }
 
 @media print {
@@ -634,7 +634,7 @@ $productTypes = [
     <!-- بطاقات الإحصائيات العامة KPI -->
     <div class="stock-kpi-grid">
         <div class="stock-kpi-card">
-            <div class="stock-kpi-icon" style="background:#ecfdf5; color:#059669;">🌿</div>
+            <div class="stock-kpi-icon" style="background:var(--success-soft); color:#059669;">🌿</div>
             <div class="stock-kpi-info">
                 <span class="stock-kpi-title">الزيوت المضافة (آخر 30 يوم)</span>
                 <span class="stock-kpi-value" style="color:#059669;"><?= qty($stats['oil_grams_30']) ?> <small style="font-size:12px;">جم</small></span>
@@ -643,7 +643,7 @@ $productTypes = [
         </div>
 
         <div class="stock-kpi-card">
-            <div class="stock-kpi-icon" style="background:#eff6ff; color:#2563eb;">🧴</div>
+            <div class="stock-kpi-icon" style="background:var(--info-soft); color:#2563eb;">🧴</div>
             <div class="stock-kpi-info">
                 <span class="stock-kpi-title">الزجاجات والمنتجات (30 يوم)</span>
                 <span class="stock-kpi-value" style="color:#2563eb;"><?= qty($stats['pieces_30']) ?> <small style="font-size:12px;">قطعة</small></span>
@@ -652,7 +652,7 @@ $productTypes = [
         </div>
 
         <div class="stock-kpi-card">
-            <div class="stock-kpi-icon" style="background:#fef3c7; color:#d97706;">⏱️</div>
+            <div class="stock-kpi-icon" style="background:var(--warning-soft); color:#d97706;">⏱️</div>
             <div class="stock-kpi-info">
                 <span class="stock-kpi-title">آخر عملية تجديد رصيد</span>
                 <?php if ($stats['last_movement']): ?>
@@ -675,7 +675,7 @@ $productTypes = [
         </div>
 
         <div class="stock-kpi-card">
-            <div class="stock-kpi-icon" style="background:#fee2e2; color:#dc2626;">⚠️</div>
+            <div class="stock-kpi-icon" style="background:var(--danger-soft); color:#dc2626;">⚠️</div>
             <div class="stock-kpi-info">
                 <span class="stock-kpi-title">أصناف تحتاج تجديد رصيد</span>
                 <span class="stock-kpi-value" style="color:#dc2626;"><?= (int)$stats['low_stock_count'] ?> <small style="font-size:12px;">صنف</small></span>

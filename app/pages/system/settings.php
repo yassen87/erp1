@@ -43,7 +43,7 @@ $generalLabels = [
                 <label style="font-weight: bold; display: block; margin-bottom: 6px;">
                     إرسال الفاتورة تلقائياً بعد كل عملية بيع في الكاشير:
                 </label>
-                <select name="settings[whatsapp_invoice_enabled]" style="width: 100%; padding: 10px; border-radius: 8px; background: var(--bg-card, #1f2937); color: #fff; border: 1px solid rgba(255,255,255,0.15);">
+                <select name="settings[whatsapp_invoice_enabled]" style="width: 100%; padding: 10px; border-radius: 8px; background: var(--field-bg); color: var(--ink); border: 1px solid var(--field-border);">
                     <option value="1" <?= ($settings['whatsapp_invoice_enabled'] ?? '1') === '1' ? 'selected' : '' ?>>✅ مفعل (إرسال تلقائي فوري)</option>
                     <option value="0" <?= ($settings['whatsapp_invoice_enabled'] ?? '1') === '0' ? 'selected' : '' ?>>❌ معطل</option>
                 </select>
@@ -54,7 +54,7 @@ $generalLabels = [
                 <label style="font-weight: bold; display: block; margin-bottom: 6px;">
                     تفعيل إرسال تهنئة أعياد ميلاد العملاء تلقائياً:
                 </label>
-                <select name="settings[whatsapp_birthday_enabled]" style="width: 100%; padding: 10px; border-radius: 8px; background: var(--bg-card, #1f2937); color: #fff; border: 1px solid rgba(255,255,255,0.15);">
+                <select name="settings[whatsapp_birthday_enabled]" style="width: 100%; padding: 10px; border-radius: 8px; background: var(--field-bg); color: var(--ink); border: 1px solid var(--field-border);">
                     <option value="1" <?= ($settings['whatsapp_birthday_enabled'] ?? '1') === '1' ? 'selected' : '' ?>>✅ مفعل (إرسال تلقائي)</option>
                     <option value="0" <?= ($settings['whatsapp_birthday_enabled'] ?? '1') === '0' ? 'selected' : '' ?>>❌ معطل</option>
                 </select>
@@ -64,7 +64,7 @@ $generalLabels = [
                 <label style="font-weight: bold; display: block; margin-bottom: 6px;">
                     إرفاق لوجو البراند تلقائياً مع الرسائل والفواتير:
                 </label>
-                <select name="settings[whatsapp_attach_logo]" style="width: 100%; padding: 10px; border-radius: 8px; background: var(--bg-card, #1f2937); color: #fff; border: 1px solid rgba(255,255,255,0.15);">
+                <select name="settings[whatsapp_attach_logo]" style="width: 100%; padding: 10px; border-radius: 8px; background: var(--field-bg); color: var(--ink); border: 1px solid var(--field-border);">
                     <option value="1" <?= ($settings['whatsapp_attach_logo'] ?? '1') === '1' ? 'selected' : '' ?>>✅ مفعل (إرفاق لوجو حمزة للعطور تلقائياً)</option>
                     <option value="0" <?= ($settings['whatsapp_attach_logo'] ?? '1') === '0' ? 'selected' : '' ?>>❌ معطل (نص فقط)</option>
                 </select>
@@ -76,12 +76,12 @@ $generalLabels = [
                 <label style="font-weight: bold; display: block; margin-bottom: 6px;">
                     رابط خدمة الواتساب (API URL):
                 </label>
-                <input name="settings[whatsapp_api_url]" value="<?= e($settings['whatsapp_api_url'] ?? 'https://erp.transyshub.tech/api/send-message') ?>" placeholder="https://erp.transyshub.tech/api/send-message" style="width: 100%; padding: 10px; border-radius: 8px; background: var(--bg-card, #1f2937); color: #fff; border: 1px solid rgba(255,255,255,0.15); direction: ltr; text-align: left; font-family: monospace;">
+                <input name="settings[whatsapp_api_url]" value="<?= e($settings['whatsapp_api_url'] ?? 'https://erp.transyshub.tech/api/send-message') ?>" placeholder="https://erp.transyshub.tech/api/send-message" style="width: 100%; padding: 10px; border-radius: 8px; background: var(--field-bg); color: var(--ink); border: 1px solid var(--field-border); direction: ltr; text-align: left; font-family: monospace;">
                 <span class="muted" style="font-size: 12px;">رابط خدمة الواتساب الآمن عبر HTTPS.</span>
             </div>
 
             <!-- بوكس تغيير اللوجو ورفعه -->
-            <div style="grid-column: 1 / -1; background: rgba(0,0,0,0.25); padding: 16px; border-radius: 10px; border: 1px dashed rgba(201, 168, 76, 0.4); display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
+            <div style="grid-column: 1 / -1; background: var(--surface-soft); padding: 16px; border-radius: 10px; border: 1px dashed var(--line); display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
                 <div style="display: flex; align-items: center; gap: 14px;">
                     <div style="background: #ffffff; border-radius: 8px; padding: 6px; box-shadow: 0 4px 10px rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center; min-width: 60px; min-height: 60px;">
                         <img id="logo-preview" src="assets/whatsapp_logo.png?v=<?= time() ?>" alt="اللوجو الحالي" style="max-height: 50px; max-width: 110px; object-fit: contain;">
@@ -148,7 +148,7 @@ $generalLabels = [
                 <label style="font-weight: bold; display: block; margin-bottom: 6px;">
                     حالة تنبيه تسجيل دخول الأدمن:
                 </label>
-                <select name="settings[admin_login_alert_enabled]" style="width: 100%; padding: 10px; border-radius: 8px; background: var(--bg-card, #1f2937); color: #fff; border: 1px solid rgba(255,255,255,0.15);">
+                <select name="settings[admin_login_alert_enabled]" style="width: 100%; padding: 10px; border-radius: 8px; background: var(--field-bg); color: var(--ink); border: 1px solid var(--field-border);">
                     <option value="1" <?= ($settings['admin_login_alert_enabled'] ?? '1') === '1' ? 'selected' : '' ?>>✅ مفعل (إرسال إشعار واتساب فوري عند كل دخول)</option>
                     <option value="0" <?= ($settings['admin_login_alert_enabled'] ?? '1') === '0' ? 'selected' : '' ?>>❌ معطل</option>
                 </select>
@@ -159,7 +159,7 @@ $generalLabels = [
                 <label style="font-weight: bold; display: block; margin-bottom: 6px;">
                     رقم هاتف الأدمن المعتمد لاستلام رسائل التنبيه:
                 </label>
-                <input id="admin_login_alert_phone_input" name="settings[admin_login_alert_phone]" value="<?= e($settings['admin_login_alert_phone'] ?? '') ?>" placeholder="مثال: 01012345678 أو 201012345678" style="width: 100%; padding: 10px; border-radius: 8px; background: var(--bg-card, #1f2937); color: #fff; border: 1px solid rgba(255,255,255,0.15); direction: ltr; text-align: left; font-family: monospace; font-size: 14px;">
+                <input id="admin_login_alert_phone_input" name="settings[admin_login_alert_phone]" value="<?= e($settings['admin_login_alert_phone'] ?? '') ?>" placeholder="مثال: 01012345678 أو 201012345678" style="width: 100%; padding: 10px; border-radius: 8px; background: var(--field-bg); color: var(--ink); border: 1px solid var(--field-border); direction: ltr; text-align: left; font-family: monospace; font-size: 14px;">
                 <span class="muted" style="font-size: 12px; display: block; margin-top: 4px;">اكتب رقم تليفونك (الواتساب) هنا. (كما يمكنك أيضاً ضبط رقم الهاتف في ملفك بصفحة الموظفين).</span>
             </div>
         </div>
@@ -223,11 +223,11 @@ function testBirthdayGreetings() {
                     resDiv.innerHTML = `<span style="color:#25D366;">✅ تم الفحص بنجاح: إجمالي عملاء اليوم (${data.total_today}) | تم إرسال (${data.sent_count}) تهنئة | تم تخطي (${data.skipped_count}) لأنهم استلموا التهنئة مسبقاً.</span>`;
                 }
             } else {
-                resDiv.innerHTML = '<span style="color:#ef4444;">❌ خطأ: ' + (data.error || 'فشل الإرسال') + '</span>';
+                resDiv.innerHTML = '<span style="color:var(--danger);">❌ خطأ: ' + (data.error || 'فشل الإرسال') + '</span>';
             }
         })
         .catch(err => {
-            resDiv.innerHTML = '<span style="color:#ef4444;">❌ فشل الاتصال: ' + err.message + '</span>';
+            resDiv.innerHTML = '<span style="color:var(--danger);">❌ فشل الاتصال: ' + err.message + '</span>';
         });
 }
 
@@ -250,11 +250,11 @@ function testAdminLoginAlert() {
             if (data.success) {
                 resDiv.innerHTML = `<span style="color:#25D366;">✅ ${data.message} (تم الإرسال إلى: ${data.phone}) - تفقد تطبيق الواتساب على هاتفك الآن! 📱</span>`;
             } else {
-                resDiv.innerHTML = `<span style="color:#ef4444;">❌ خطأ: ${data.error || 'تعذر الإرسال'}</span>`;
+                resDiv.innerHTML = `<span style="color:var(--danger);">❌ خطأ: ${data.error || 'تعذر الإرسال'}</span>`;
             }
         })
         .catch(err => {
-            resDiv.innerHTML = `<span style="color:#ef4444;">❌ فشل الاتصال: ${err.message}</span>`;
+            resDiv.innerHTML = `<span style="color:var(--danger);">❌ فشل الاتصال: ${err.message}</span>`;
         });
 }
 </script>

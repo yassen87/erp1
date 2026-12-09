@@ -192,7 +192,7 @@ unset($rec);
                             ➕ أضف للتحويل
                         </button>
                     </div>
-                    <div id="direct-stock-warning" style="margin-top: 8px; color: #f59e0b; font-size: 12px; display: none; font-weight: bold;">
+                    <div id="direct-stock-warning" style="margin-top: 8px; color: var(--warning); font-size: 12px; display: none; font-weight: bold;">
                         ⚠️ تنبيه: الكمية المطلوبة تتجاوز الرصيد المتوفر حالياً في الفرع المرسل!
                     </div>
                 </div>
@@ -220,7 +220,7 @@ unset($rec);
                             </option>
                         <?php endforeach; ?>
                     </select>
-                    <div id="mix-bottle-info" style="font-size: 11px; margin-top: 4px; color: #10b981; font-weight: 600;">
+                    <div id="mix-bottle-info" style="font-size: 11px; margin-top: 4px; color: var(--success); font-weight: 600;">
                         ✅ سيتم نقل الزيوت العطرية بالجرام فقط ولن يتم خصم أي زجاجة من المخزن.
                     </div>
                 </div>
@@ -681,7 +681,7 @@ function onMixBottleChanged(bottleVal) {
     const info = document.getElementById('mix-bottle-info');
     if (!info) return;
     if (bottleVal === 'none') {
-        info.innerHTML = '✅ <span style="color:#10b981;">سيتم نقل الزيوت العطرية بالجرام فقط ولن يتم خصم أي زجاجة من المخزن.</span>';
+        info.innerHTML = '✅ <span style="color:var(--success);">سيتم نقل الزيوت العطرية بالجرام فقط ولن يتم خصم أي زجاجة من المخزن.</span>';
     } else {
         const select = document.getElementById('mix-bottle-select');
         const opt = select.options[select.selectedIndex];
@@ -877,7 +877,7 @@ function renderTransferCart() {
                 </td>
                 <td style="padding:10px 8px; text-align:center; font-weight:bold; color:${stockColor}; font-size:12px;">
                     ${item.stock} ${unitLabel}
-                    ${isStockLow ? '<br><span style="font-size:10px; color:#ef4444;">(عجز)</span>' : ''}
+                    ${isStockLow ? '<br><span style="font-size:10px; color:var(--danger);">(عجز)</span>' : ''}
                 </td>
                 <td style="padding:10px 8px; text-align:center;">
                     <button type="button" class="btn small danger" onclick="removeCartItem(${index})" style="padding:3px 8px;">🗑️</button>
@@ -896,7 +896,7 @@ function renderTransferCart() {
                 totalPieces += item.bottle.quantity;
                 bottleHtml = `<div style="font-size:11px; color:var(--gold,#C9A84C); margin-top:2px;">🍾 الزجاجة: <strong>${escapeHtml(item.bottle.name)}</strong> (${item.bottle.quantity} قطعة) [متاح: ${item.bottle.stock}]</div>`;
             } else {
-                bottleHtml = `<div style="font-size:11px; color:#10b981; margin-top:2px;">🚫 <strong>بدون زجاجة (نقل زيت خام فقط)</strong></div>`;
+                bottleHtml = `<div style="font-size:11px; color:var(--success); margin-top:2px;">🚫 <strong>بدون زجاجة (نقل زيت خام فقط)</strong></div>`;
             }
 
             tr.innerHTML = `
@@ -908,7 +908,7 @@ function renderTransferCart() {
                 <td style="padding:10px 8px; text-align:center;">
                     <span style="font-weight:bold; font-size:14px; color:var(--primary);">${item.repeatQty} عبوة</span>
                 </td>
-                <td style="padding:10px 8px; text-align:center; font-size:11px; color:#10b981; font-weight:bold;">
+                <td style="padding:10px 8px; text-align:center; font-size:11px; color:var(--success); font-weight:bold;">
                     مخصصة
                 </td>
                 <td style="padding:10px 8px; text-align:center;">

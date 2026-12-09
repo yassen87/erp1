@@ -104,8 +104,8 @@ $buildPaginationUrl = function (int $targetPage) use ($tab, $search, $locationFi
     flex-shrink: 0;
 }
 .todo-stat-card.total .todo-stat-icon { background: rgba(59, 130, 246, 0.12); color: #2563eb; }
-.todo-stat-card.pending .todo-stat-icon { background: rgba(245, 158, 11, 0.12); color: #d97706; }
-.todo-stat-card.contacted .todo-stat-icon { background: rgba(16, 185, 129, 0.12); color: #059669; }
+.todo-stat-card.pending .todo-stat-icon { background: rgba(245, 158, 11, 0.12); color: var(--warning); }
+.todo-stat-card.contacted .todo-stat-icon { background: rgba(16, 185, 129, 0.12); color: var(--success); }
 .todo-stat-card.progress .todo-stat-icon { background: rgba(139, 92, 246, 0.12); color: #7c3aed; }
 
 .todo-stat-num {
@@ -164,8 +164,8 @@ $buildPaginationUrl = function (int $targetPage) use ($tab, $search, $locationFi
     color: var(--primary);
 }
 .todo-tab-btn.active {
-    color: #059669;
-    border-bottom-color: #059669;
+    color: var(--success);
+    border-bottom-color: var(--success);
 }
 .todo-tab-badge {
     padding: 2px 8px;
@@ -206,13 +206,13 @@ $buildPaginationUrl = function (int $targetPage) use ($tab, $search, $locationFi
 }
 .btn-toggle-todo.is-pending {
     background: var(--surface);
-    color: #b45309;
-    border-color: #f59e0b;
+    color: var(--warning);
+    border-color: var(--warning);
 }
 .btn-toggle-todo.is-pending:hover {
     background: #10b981;
     color: #fff;
-    border-color: #10b981;
+    border-color: var(--success);
     box-shadow: 0 2px 8px rgba(16,185,129,0.3);
 }
 .btn-toggle-todo.is-contacted {
@@ -223,7 +223,7 @@ $buildPaginationUrl = function (int $targetPage) use ($tab, $search, $locationFi
 }
 .btn-toggle-todo.is-contacted:hover {
     background: #dc2626;
-    border-color: #b91c1c;
+    border-color: var(--danger);
     color: #fff;
 }
 
@@ -313,7 +313,7 @@ $buildPaginationUrl = function (int $targetPage) use ($tab, $search, $locationFi
                 <form method="post" class="inline" onsubmit="return confirm('هل أنت متأكد من إعادة ضبط قائمة المتابعة لجميع العملاء؟\nسيتم تحويل الجميع إلى (متبقي للاتصال) لبدء دورة جديدة.')">
                     <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
                     <input type="hidden" name="action" value="reset">
-                    <button type="submit" class="btn small" style="background: rgba(239, 68, 68, 0.1); color: #dc2626; border: 1px solid rgba(239, 68, 68, 0.3); font-weight: 700;" title="إعادة تعيين القائمة لبدء حملة اتصال جديدة">
+                    <button type="submit" class="btn small" style="background: rgba(239, 68, 68, 0.1); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.3); font-weight: 700;" title="إعادة تعيين القائمة لبدء حملة اتصال جديدة">
                         ♻️ بدء دورة جديدة
                     </button>
                 </form>
@@ -334,14 +334,14 @@ $buildPaginationUrl = function (int $targetPage) use ($tab, $search, $locationFi
     <div class="todo-stat-card pending">
         <div class="todo-stat-icon">⏳</div>
         <div>
-            <div class="todo-stat-num" id="stat-pending" style="color: #d97706;"><?= number_format($stats['pending']) ?></div>
+            <div class="todo-stat-num" id="stat-pending" style="color: var(--warning);"><?= number_format($stats['pending']) ?></div>
             <div class="todo-stat-label">العملاء المتبقية (فاضل مين)</div>
         </div>
     </div>
     <div class="todo-stat-card contacted">
         <div class="todo-stat-icon">✅</div>
         <div>
-            <div class="todo-stat-num" id="stat-contacted" style="color: #059669;"><?= number_format($stats['contacted']) ?></div>
+            <div class="todo-stat-num" id="stat-contacted" style="color: var(--success);"><?= number_format($stats['contacted']) ?></div>
             <div class="todo-stat-label">تم التواصل معهم (خلصت مين)</div>
         </div>
     </div>
@@ -480,7 +480,7 @@ $buildPaginationUrl = function (int $targetPage) use ($tab, $search, $locationFi
                                     <?= e($row['name']) ?>
                                 </a>
                                 <?php if (!empty($row['open_debt']) && (float)$row['open_debt'] > 0): ?>
-                                    <span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #dc2626; font-size: 10px; margin-right: 4px;" title="عليه مديونية مفتوحة">
+                                    <span class="badge" style="background: rgba(239, 68, 68, 0.15); color: var(--danger); font-size: 10px; margin-right: 4px;" title="عليه مديونية مفتوحة">
                                         دين: <?= money((float)$row['open_debt']) ?>
                                     </span>
                                 <?php endif; ?>
@@ -522,13 +522,13 @@ $buildPaginationUrl = function (int $targetPage) use ($tab, $search, $locationFi
                         </td>
                         <td id="status-info-<?= (int)$row['id'] ?>">
                             <?php if ($isContacted): ?>
-                                <span style="color: #059669; font-weight: 800; font-size: 12px; display: block;">✅ تم التواصل</span>
+                                <span style="color: var(--success); font-weight: 800; font-size: 12px; display: block;">✅ تم التواصل</span>
                                 <small class="muted" style="font-size: 10.5px;">
                                     <?= e($row['contacted_by_name'] ? ($row['contacted_by_name'] . ' | ') : '') ?>
                                     <?= e($row['contacted_at'] ? date('d-m H:i', strtotime($row['contacted_at'])) : '') ?>
                                 </small>
                             <?php else: ?>
-                                <span style="color: #d97706; font-weight: 700; font-size: 12px;">⏳ بانتظار الاتصال</span>
+                                <span style="color: var(--warning); font-weight: 700; font-size: 12px;">⏳ بانتظار الاتصال</span>
                             <?php endif; ?>
                         </td>
                         <td>
@@ -641,11 +641,11 @@ async function toggleTodoStatus(customerId) {
         if (infoCell) {
             if (isContacted) {
                 infoCell.innerHTML = `
-                    <span style="color: #059669; font-weight: 800; font-size: 12px; display: block;">✅ تم التواصل</span>
+                    <span style="color: var(--success); font-weight: 800; font-size: 12px; display: block;">✅ تم التواصل</span>
                     <small class="muted" style="font-size: 10.5px;">${data.contacted_by_name ? data.contacted_by_name + ' | ' : ''}${data.contacted_at}</small>
                 `;
             } else {
-                infoCell.innerHTML = `<span style="color: #d97706; font-weight: 700; font-size: 12px;">⏳ بانتظار الاتصال</span>`;
+                infoCell.innerHTML = `<span style="color: var(--warning); font-weight: 700; font-size: 12px;">⏳ بانتظار الاتصال</span>`;
             }
         }
 
@@ -886,11 +886,11 @@ async function submitCallOutcome(outcome) {
         if (infoCell) {
             if (isContacted) {
                 infoCell.innerHTML = `
-                    <span style="color: #059669; font-weight: 800; font-size: 12px; display: block;">✅ تم التواصل</span>
+                    <span style="color: var(--success); font-weight: 800; font-size: 12px; display: block;">✅ تم التواصل</span>
                     <small class="muted" style="font-size: 10.5px;">${data.contacted_by_name ? data.contacted_by_name + ' | ' : ''}${data.contacted_at}</small>
                 `;
             } else {
-                infoCell.innerHTML = `<span style="color: #d97706; font-weight: 700; font-size: 12px;">⏳ بانتظار الاتصال</span>`;
+                infoCell.innerHTML = `<span style="color: var(--warning); font-weight: 700; font-size: 12px;">⏳ بانتظار الاتصال</span>`;
             }
         }
 
@@ -1038,7 +1038,7 @@ async function submitCallOutcome(outcome) {
             </div>
 
             <div style="display: flex; gap: 12px; background: rgba(16,185,129,0.06); border: 1px solid rgba(16,185,129,0.2); border-radius: 12px; padding: 12px;">
-                <span style="font-size: 22px; font-weight: 800; color: #059669;">2</span>
+                <span style="font-size: 22px; font-weight: 800; color: var(--success);">2</span>
                 <div>
                     <strong style="color: #065f46; font-size: 14px;">اربط موبايلك بالكمبيوتر:</strong>
                     <div style="font-size: 12.5px; color: var(--muted); margin-top: 2px;">افتح تطبيق Link to Windows على الموبايل وامسح كود الـ QR، وتأكد من تفعيل البلوتوث لإجراء المكالمات.</div>

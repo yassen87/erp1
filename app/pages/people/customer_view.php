@@ -46,7 +46,7 @@ $userLocationId = current_user_location_id();
 <section class="cards">
     <article><span>إجمالي المشتريات</span><strong><?= money($totalSales) ?></strong></article>
     <article><span>عدد الفواتير</span><strong><?= e(count($invoices)) ?></strong></article>
-    <article><span>ديون مفتوحة</span><strong style="color: #ef4444;"><?= money(array_sum(array_map(fn($d) => (float) $d['remaining_amount'], array_filter($debts, fn($d) => $d['status'] === 'open')))) ?></strong></article>
+    <article><span>ديون مفتوحة</span><strong style="color: var(--danger);"><?= money(array_sum(array_map(fn($d) => (float) $d['remaining_amount'], array_filter($debts, fn($d) => $d['status'] === 'open')))) ?></strong></article>
 </section>
 
 <form class="panel grid-form" method="post" action="index.php?r=customers">

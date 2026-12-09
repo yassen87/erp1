@@ -282,7 +282,7 @@ if ($search !== '') {
         <button type="button" class="cc-btn" onclick="toggleDialpad()" style="background: rgba(201,168,76,0.15); color: var(--gold-dark); border: 1.5px solid var(--gold);">
             📱 لوحة الاتصال الرقمية
         </button>
-        <button type="button" class="cc-btn" onclick="ERPCallAlarms && ERPCallAlarms.testSound()" style="background: rgba(245,158,11,0.15); color: #b45309; border: 1.5px solid rgba(245,158,11,0.45);">
+        <button type="button" class="cc-btn" onclick="ERPCallAlarms && ERPCallAlarms.testSound()" style="background: rgba(245,158,11,0.15); color: var(--warning); border: 1.5px solid rgba(245,158,11,0.45);">
             🔔 تجربة وتفعيل المنبه
         </button>
         <a href="index.php?r=customer_todo" class="cc-btn cc-btn-primary">
@@ -292,10 +292,10 @@ if ($search !== '') {
 </div>
 
 <!-- Active 30-Min Callback Alarms Panel -->
-<div id="ccPendingAlarmsPanel" class="cc-panel" style="display: none; border-color: #f59e0b; background: linear-gradient(135deg, rgba(245,158,11,0.08), rgba(239,68,68,0.03)), var(--surface);">
-    <div class="cc-header" style="color: #b45309; margin-bottom: 12px;">
+<div id="ccPendingAlarmsPanel" class="cc-panel" style="display: none; border-color: var(--warning); background: linear-gradient(135deg, rgba(245,158,11,0.08), rgba(239,68,68,0.03)), var(--surface);">
+    <div class="cc-header" style="color: var(--warning); margin-bottom: 12px;">
         <span>⏰ منبهات إعادة الاتصال المجدولة (كل نصف ساعة عند عدم الرد)</span>
-        <span class="badge" id="ccPendingAlarmsCount" style="background: rgba(245,158,11,0.2); color: #92400e;">0</span>
+        <span class="badge" id="ccPendingAlarmsCount" style="background: rgba(245,158,11,0.2); color: var(--warning);">0</span>
     </div>
     <div id="ccPendingAlarmsList" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px;"></div>
 </div>
@@ -389,7 +389,7 @@ if ($search !== '') {
                         <?php if (!empty($bCust['already_sent'])): ?>
                             <span style="color: #25D366; font-weight: bold;">✅ تم الإرسال</span>
                         <?php else: ?>
-                            <span style="color: #f59e0b; font-weight: bold;">⏳ بانتظار الإرسال</span>
+                            <span style="color: var(--warning); font-weight: bold;">⏳ بانتظار الإرسال</span>
                         <?php endif; ?>
                     </td>
                     <td style="padding: 10px; text-align: center; display: flex; gap: 6px; justify-content: center; flex-wrap: wrap;">
@@ -418,7 +418,7 @@ if ($search !== '') {
     <div class="cc-header">
         <span>البحث عن عميل للاتصال به أو مراسلته 🎧</span>
         <?php if ($customer): ?>
-            <span class="badge" style="background: rgba(16,185,129,0.15); color: #059669; font-size: 12px;">عميل محدد: <?= e($customer['name']) ?></span>
+            <span class="badge" style="background: rgba(16,185,129,0.15); color: var(--success); font-size: 12px;">عميل محدد: <?= e($customer['name']) ?></span>
         <?php endif; ?>
     </div>
     
@@ -463,9 +463,9 @@ if ($search !== '') {
                 <th style="text-align: right; padding: 7px;">الديون الحالية:</th>
                 <td style="padding: 7px;">
                     <?php if ($openDebt > 0): ?>
-                        <span style="color: #dc2626; font-weight: 800;"><?= money($openDebt) ?> (مديونية مفتوحة)</span>
+                        <span style="color: var(--danger); font-weight: 800;"><?= money($openDebt) ?> (مديونية مفتوحة)</span>
                     <?php else: ?>
-                        <span style="color: #059669; font-weight: 700;">لا توجد ديون مسجلة</span>
+                        <span style="color: var(--success); font-weight: 700;">لا توجد ديون مسجلة</span>
                     <?php endif; ?>
                 </td>
             </tr>
@@ -504,7 +504,7 @@ if ($search !== '') {
         <!-- Quick Call Outcome Strip (Schedules 30-min Browser Alarm on No Answer) -->
         <div style="background: rgba(245,158,11,0.08); border: 1.5px solid rgba(245,158,11,0.35); border-radius: 14px; padding: 14px; margin-bottom: 18px;">
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap;">
-                <span style="font-weight: 800; font-size: 13px; color: #b45309;">⏰ نتيجة المكالمة (منبه تلقائي بعد 30 دقيقة عند عدم الرد):</span>
+                <span style="font-weight: 800; font-size: 13px; color: var(--warning);">⏰ نتيجة المكالمة (منبه تلقائي بعد 30 دقيقة عند عدم الرد):</span>
             </div>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
                 <button type="button" class="cc-btn" onclick="saveQuickCallOutcome('answered_agreed')" style="background: #059669; color: #fff; font-size: 12px; padding: 7px 6px; border-radius: 8px;">
@@ -565,7 +565,7 @@ if ($search !== '') {
         <hr style="border: 0; border-top: 1px solid var(--line); margin: 20px 0;">
         
         <!-- WhatsApp Messaging Box -->
-        <h4 style="margin-bottom: 10px; color: #16a34a; font-size: 14.5px;">إرسال رسالة ترويجية (WhatsApp) 💬</h4>
+        <h4 style="margin-bottom: 10px; color: var(--success); font-size: 14.5px;">إرسال رسالة ترويجية (WhatsApp) 💬</h4>
         <textarea id="cc-message" rows="4" style="width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--line); margin-bottom: 10px; font-size: 13px;" placeholder="اكتب رسالة العروض أو الترحيب هنا..."></textarea>
         
         <!-- أزرار القوالب الجاهزة -->
@@ -708,7 +708,7 @@ function sendPromoMessage() {
             </div>
 
             <div style="display: flex; gap: 12px; background: rgba(16,185,129,0.06); border: 1px solid rgba(16,185,129,0.2); border-radius: 12px; padding: 12px;">
-                <span style="font-size: 22px; font-weight: 800; color: #059669;">2</span>
+                <span style="font-size: 22px; font-weight: 800; color: var(--success);">2</span>
                 <div>
                     <strong style="color: #065f46; font-size: 14px;">اربط موبايلك بالكمبيوتر:</strong>
                     <div style="font-size: 12.5px; color: var(--muted); margin-top: 2px;">افتح تطبيق Link to Windows على الموبايل وامسح كود الـ QR، وتأكد من تفعيل البلوتوث لإجراء المكالمات.</div>
@@ -920,7 +920,7 @@ function renderCallCenterAlarmsPanel() {
             <div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap;">
                 ${cleanDialPhone ? `<button type="button" class="cc-btn" onclick="callAlarmById('${safeId}')" style="flex:1;background:#2563eb;color:#fff;font-size:11.5px;padding:6px 8px;border-radius:8px;">📞 اتصال</button>` : ''}
                 <a href="index.php?r=call_center&q=${qParam}" class="cc-btn cc-btn-primary" style="font-size:11.5px;padding:6px 10px;border-radius:8px;">🔍 ملف</a>
-                <button type="button" class="cc-btn" onclick="ERPCallAlarms.dismiss('${safeId}')" style="background:rgba(239,68,68,0.12);color:#dc2626;border:1px solid rgba(239,68,68,0.3);font-size:11.5px;padding:6px 10px;border-radius:8px;">إلغاء</button>
+                <button type="button" class="cc-btn" onclick="ERPCallAlarms.dismiss('${safeId}')" style="background:rgba(239,68,68,0.12);color:var(--danger);border:1px solid rgba(239,68,68,0.3);font-size:11.5px;padding:6px 10px;border-radius:8px;">إلغاء</button>
             </div>
         </div>`;
     });
