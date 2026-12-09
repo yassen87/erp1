@@ -27,12 +27,12 @@ $todayCustomersUrl = 'index.php?r=customers&date_from=' . urlencode($today) . '&
     <a class="dashboard-card-link card-sales" href="<?= e($todayInvoicesUrl) ?>" title="مبيعات الشيف الحالي" aria-label="مبيعات الشيف الحالي">
         <span class="card-icon">💰</span>
         <span class="card-label">مبيعات الشيف الحالي</span>
-        <strong class="card-value" style="color: #16a34a;"><?= money($shiftStats['shift_sales']) ?></strong>
+        <strong class="card-value" style="color: var(--success);"><?= money($shiftStats['shift_sales']) ?></strong>
     </a>
     <a class="dashboard-card-link card-invoices" href="index.php?r=invoices" title="فواتير الشيف الحالي" aria-label="فواتير الشيف الحالي">
         <span class="card-icon">🧾</span>
         <span class="card-label">فواتير الشيف الحالي</span>
-        <strong class="card-value" style="color: var(--primary);"><?= e($shiftStats['shift_invoices']) ?></strong>
+        <strong class="card-value" style="color: var(--primary-dark);"><?= e($shiftStats['shift_invoices']) ?></strong>
     </a>
     <a class="dashboard-card-link card-customers-today" href="<?= e($todayCustomersUrl) ?>" title="عملاء جدد بالشيفت الحالي" aria-label="عملاء جدد بالشيفت الحالي">
         <span class="card-icon">🆕</span>
@@ -42,17 +42,17 @@ $todayCustomersUrl = 'index.php?r=customers&date_from=' . urlencode($today) . '&
     <a class="dashboard-card-link card-customers" href="index.php?r=customers" title="<?= e(__('الانتقال إلى إجمالي العملاء')) ?>" aria-label="<?= e(__('الانتقال إلى إجمالي العملاء')) ?>">
         <span class="card-icon">👥</span>
         <span class="card-label"><?= e(__('إجمالي العملاء')) ?></span>
-        <strong class="card-value" style="color: var(--primary-dark);"><?= e($stats['customers']) ?></strong>
+        <strong class="card-value" style="color: var(--ink);"><?= e($stats['customers']) ?></strong>
     </a>
     <a class="dashboard-card-link card-debts" href="index.php?r=customers_debts" title="<?= e(__('الانتقال إلى العملاء ذوي الديون المفتوحة')) ?>" aria-label="<?= e(__('الانتقال إلى العملاء ذوي الديون المفتوحة')) ?>">
         <span class="card-icon">⚠️</span>
         <span class="card-label"><?= e(__('ديون مفتوحة')) ?></span>
-        <strong class="card-value" style="color: #dc2626;"><?= money($stats['open_debts']) ?></strong>
+        <strong class="card-value" style="color: var(--danger);"><?= money($stats['open_debts']) ?></strong>
     </a>
     <a class="dashboard-card-link card-expenses" href="index.php?r=expenses" title="<?= e(__('الانتقال إلى مصاريف الشهر')) ?>" aria-label="<?= e(__('الانتقال إلى مصاريف الشهر')) ?>">
         <span class="card-icon">📤</span>
         <span class="card-label"><?= e(__('مصاريف الشهر')) ?></span>
-        <strong class="card-value" style="color: #f59e0b;"><?= money($stats['month_expenses']) ?></strong>
+        <strong class="card-value" style="color: var(--warning);"><?= money($stats['month_expenses']) ?></strong>
     </a>
     <a class="dashboard-card-link card-stock" href="index.php?r=inventory" title="<?= e(__('الانتقال إلى تنبيهات المخزون')) ?>" aria-label="<?= e(__('الانتقال إلى تنبيهات المخزون')) ?>">
         <span class="card-icon">📦</span>
@@ -64,8 +64,8 @@ $todayCustomersUrl = 'index.php?r=customers&date_from=' . urlencode($today) . '&
 <!-- Two-column: Location Sales + Low Stock -->
 <section class="split" style="margin-bottom: 14px;">
     <!-- Location Shift Sales -->
-    <div class="panel" style="padding: 0; overflow: hidden;">
-        <div style="padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center;">
+    <div class="panel dashboard-panel" style="padding: 0; overflow: hidden;">
+        <div class="dashboard-panel-head">
             <h3 style="margin: 0; font-size: 13.5px;">📊 مبيعات الشيفتات حسب الفرع</h3>
             <a href="index.php?r=reports" class="btn small" style="font-size: 11px;">التقارير →</a>
         </div>
@@ -85,7 +85,7 @@ $todayCustomersUrl = 'index.php?r=customers&date_from=' . urlencode($today) . '&
                             <td><strong><?= e($l['name']) ?></strong></td>
                             <td style="font-size:11px; color:var(--muted);"><?= $l['actual_shift_start'] ? format_datetime($l['actual_shift_start']) : '—' ?></td>
                             <td style="text-align: center;"><?= e($l['employees_count']) ?> 👤</td>
-                            <td style="text-align: end; font-weight: 700; color: #16a34a;"><?= money($l['shift_sales']) ?></td>
+                            <td style="text-align: end; font-weight: 700; color: var(--success);"><?= money($l['shift_sales']) ?></td>
                         </tr>
                     <?php endforeach; ?>
                 <?php else: ?>
@@ -100,12 +100,12 @@ $todayCustomersUrl = 'index.php?r=customers&date_from=' . urlencode($today) . '&
     </div>
 
     <!-- Low Stock Alerts -->
-    <div class="panel" style="padding: 0; overflow: hidden;">
-        <div style="padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center;">
+    <div class="panel dashboard-panel" style="padding: 0; overflow: hidden;">
+        <div class="dashboard-panel-head">
             <h3 style="margin: 0; font-size: 13.5px;">
                 🚨 <?= e(__('أصناف وصلت للحد الأدنى')) ?>
                 <?php if ($lowStock): ?>
-                    <span style="background: #dc2626; color: #fff; border-radius: 99px; padding: 1px 8px; font-size: 10.5px; font-weight: 700; margin-inline-start: 6px;">
+                    <span class="dashboard-count-pill">
                         <?= count($lowStock) ?>
                     </span>
                 <?php endif; ?>
@@ -128,14 +128,14 @@ $todayCustomersUrl = 'index.php?r=customers&date_from=' . urlencode($today) . '&
                             <td style="font-size: 11.5px;"><?= e($r['location_name']) ?></td>
                             <td><strong style="font-size: 12px;"><?= e($r['product_name']) ?></strong></td>
                             <td style="text-align: center;">
-                                <span style="color: #dc2626; font-weight: 800;"><?= e(qty($r['quantity'])) ?></span>
+                                <span style="color: var(--danger); font-weight: 800;"><?= e(qty($r['quantity'])) ?></span>
                             </td>
                             <td style="text-align: center; color: var(--muted); font-weight: 700;"><?= e(qty($r['min_stock'])) ?></td>
                         </tr>
                     <?php endforeach; ?>
                 <?php else: ?>
                     <tr>
-                        <td colspan="4" style="text-align: center; padding: 20px; color: #16a34a;">
+                        <td colspan="4" style="text-align: center; padding: 20px; color: var(--success);">
                             ✅ <?= e(__('المخزون بمستويات جيدة')) ?>
                         </td>
                     </tr>
@@ -146,8 +146,8 @@ $todayCustomersUrl = 'index.php?r=customers&date_from=' . urlencode($today) . '&
 </section>
 
 <!-- Recent Invoices -->
-<div class="panel" style="padding: 0; overflow: hidden;">
-    <div style="padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center;">
+<div class="panel dashboard-panel" style="padding: 0; overflow: hidden;">
+    <div class="dashboard-panel-head">
         <h3 style="margin: 0; font-size: 13.5px;">🧾 <?= e(__('آخر الفواتير')) ?></h3>
         <a href="index.php?r=invoices" class="btn small primary" style="font-size: 11px;"><?= e(__('كل الفواتير')) ?> →</a>
     </div>
@@ -175,8 +175,8 @@ $todayCustomersUrl = 'index.php?r=customers&date_from=' . urlencode($today) . '&
                         <td><?= e($i['user_name']) ?></td>
                         <td><?= e($i['customer_name'] ?: __('زبون عابر')) ?></td>
                         <td style="font-weight: 700;"><?= money($i['total']) ?></td>
-                        <td style="color: #16a34a; font-weight: 700;"><?= money($i['paid_total']) ?></td>
-                        <td style="color: <?= (float)$i['due_total'] > 0 ? '#dc2626' : 'var(--muted)' ?>; font-weight: 700;"><?= money($i['due_total']) ?></td>
+                        <td style="color: var(--success); font-weight: 700;"><?= money($i['paid_total']) ?></td>
+                        <td style="color: <?= (float)$i['due_total'] > 0 ? 'var(--danger)' : 'var(--muted)' ?>; font-weight: 700;"><?= money($i['due_total']) ?></td>
                         <td style="color: var(--muted); font-size: 11.5px;"><?= e(format_datetime($i['created_at'])) ?></td>
                     </tr>
                 <?php endforeach; ?>
@@ -192,51 +192,98 @@ $todayCustomersUrl = 'index.php?r=customers&date_from=' . urlencode($today) . '&
 </div>
 
 <style>
-.card-sales { border-inline-start: 0 !important; }
+.dashboard-panel-head {
+    padding: 11px 16px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface-soft);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.dashboard-panel table {
+    font-variant-numeric: tabular-nums;
+}
+.dashboard-count-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--danger-soft);
+    color: var(--danger);
+    border: 1px solid color-mix(in srgb, var(--danger) 32%, transparent);
+    border-radius: 99px;
+    padding: 1px 8px;
+    font-size: 10.5px;
+    font-weight: 800;
+    margin-inline-start: 6px;
+}
 .cards .dashboard-card-link {
-    background: rgba(253, 250, 244, .97);
-    border: 1.5px solid rgba(192, 148, 53, 0.28);
+    background: var(--surface);
+    border: 1px solid var(--line);
     border-radius: 14px;
-    box-shadow: 0 4px 18px rgba(14, 11, 7, .09);
+    box-shadow: var(--shadow);
     color: inherit;
     cursor: pointer;
     display: block;
     min-height: auto;
     overflow: hidden;
-    padding: 10px 12px;
+    padding: 12px 13px;
     position: relative;
     text-decoration: none;
-    transition: transform .2s ease, box-shadow .2s ease;
+    transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
 }
 .cards .dashboard-card-link:hover,
 .cards .dashboard-card-link:focus-visible {
-    box-shadow: 0 16px 40px rgba(15, 23, 42, .13);
+    box-shadow: var(--shadow-strong);
+    border-color: color-mix(in srgb, var(--primary) 42%, var(--line));
     outline: none;
     text-decoration: none;
-    transform: translateY(-3px);
+    transform: translateY(-2px);
 }
 .cards .dashboard-card-link:focus-visible {
-    box-shadow: 0 0 0 3px rgba(192, 148, 53, .28), 0 16px 40px rgba(15, 23, 42, .13);
+    box-shadow: 0 0 0 3px var(--focus-ring), var(--shadow);
+}
+.cards .dashboard-card-link .card-icon {
+    width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    font-size: 17px;
+    margin-bottom: 8px;
+    background: var(--primary-soft);
+}
+.cards .dashboard-card-link .card-value {
+    font-variant-numeric: tabular-nums;
 }
 .cards .dashboard-card-link:after {
     content: '';
     position: absolute;
-    left: -16px;
-    top: -16px;
-    width: 48px;
-    height: 48px;
+    left: -18px;
+    top: -18px;
+    width: 52px;
+    height: 52px;
     border-radius: 50%;
     background: linear-gradient(135deg, var(--primary-soft), var(--accent-soft));
     z-index: 0;
-    opacity: 0.85;
+    opacity: 0.28;
+    pointer-events: none;
 }
 :root[data-theme="dark"] .cards .dashboard-card-link {
     background: var(--surface);
-    border: 1.5px solid var(--line);
+    border: 1px solid var(--line);
     box-shadow: var(--shadow);
 }
-.card-sales.dashboard-card-link:after { background: linear-gradient(135deg, rgba(22, 163, 74, .15), rgba(16, 185, 129, .1)); }
-.card-debts.dashboard-card-link:after  { background: linear-gradient(135deg, rgba(220, 38, 38, .15), rgba(239, 68, 68, .1)); }
+:root[data-theme="dark"] .cards .dashboard-card-link:after {
+    opacity: 0.14;
+}
+.card-sales .card-icon { background: var(--success-soft) !important; }
+.card-debts .card-icon { background: var(--danger-soft) !important; }
+.card-expenses .card-icon { background: var(--warning-soft) !important; }
+.card-customers-today .card-icon { background: var(--accent-soft) !important; }
+.card-sales.dashboard-card-link:after { background: var(--success-soft); }
+.card-debts.dashboard-card-link:after { background: var(--danger-soft); }
+.card-expenses.dashboard-card-link:after { background: var(--warning-soft); }
 .dashboard-trend {
     display: inline-flex;
     align-items: center;
@@ -249,12 +296,6 @@ $todayCustomersUrl = 'index.php?r=customers&date_from=' . urlencode($today) . '&
     position: relative;
     z-index: 1;
 }
-.trend-up   { background: rgba(22, 163, 74, .12); color: #16a34a; }
-.trend-down { background: rgba(220, 38, 38, .12); color: #dc2626; }
-@keyframes pulseGreen {
-    0%  { box-shadow: 0 0 0 0 rgba(22,163,74,.25); }
-    70% { box-shadow: 0 0 0 6px rgba(22,163,74,0); }
-    100%{ box-shadow: 0 0 0 0 rgba(22,163,74,0); }
-}
-.card-sales { animation: pulseGreen 3s ease infinite; }
+.trend-up   { background: var(--success-soft); color: var(--success); }
+.trend-down { background: var(--danger-soft); color: var(--danger); }
 </style>
