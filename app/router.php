@@ -588,6 +588,67 @@ function handle_ajax_requests(string $route): void
         exit;
     }
 
+    if ($route === 'api_save_debt_whatsapp_settings') {
+        $user = require_login();
+        header('Content-Type: application/json; charset=utf-8');
+        if (!has_permission('customers_view')) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'error' => 'غير مصرح لك بتعديل إعدادات رسائل الديون.']);
+            exit;
+        }
+        $data = json_decode((string) file_get_contents('php://input'), true) ?: $_POST;
+        $csrf = (string) ($data['csrf'] ?? '');
+        if ($csrf === '' || !hash_equals(csrf_token(), $csrf)) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'error' => 'رمز الحماية (CSRF) غير صالح. أعد تحميل الصفحة.']);
+            exit;
+        }
+        try {
+            save_debt_whatsapp_settings(
+                (float) ($data['min_amount'] ?? 20),
+                (string) ($data['message'] ?? ''),
+                !empty($data['auto_send']),
+                (int) ($user['id'] ?? 0)
+            );
+            echo json_encode(['success' => true, 'message' => 'تم حفظ إعدادات ورسالة واتساب الديون بنجاح.']);
+        } catch (Throwable $e) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+        }
+        exit;
+    }
+
+    if ($route === 'api_send_debt_whatsapp') {
+        require_login();
+        header('Content-Type: application/json; charset=utf-8');
+        if (!has_permission('customers_view')) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'error' => 'غير مصرح لك بإرسال رسائل الديون.']);
+            exit;
+        }
+        $data = json_decode((string) file_get_contents('php://input'), true) ?: $_POST;
+        $csrf = (string) ($data['csrf'] ?? '');
+        if ($csrf === '' || !hash_equals(csrf_token(), $csrf)) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'error' => 'رمز الحماية (CSRF) غير صالح. أعد تحميل الصفحة.']);
+            exit;
+        }
+        $customerId = (int) ($data['customer_id'] ?? 0);
+        $debtId = (int) ($data['debt_id'] ?? 0);
+        $customMsg = trim((string) ($data['message'] ?? ''));
+        if ($customerId <= 0) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'error' => 'معرف العميل غير صالح.']);
+            exit;
+        }
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+        $result = send_customer_debt_whatsapp($customerId, $debtId > 0 ? $debtId : null, $customMsg !== '' ? $customMsg : null);
+        echo json_encode($result);
+        exit;
+    }
+
     if ($route === 'test_admin_alert_whatsapp') {
         $currentUser = require_login();
         if (($currentUser['role_code'] ?? '') !== 'admin') {
@@ -1218,8 +1279,20 @@ function handle_post(string $route, array $user): void
             $amount = post_float('amount');
             $notes = post_string('notes');
             $locationId = (int) post_string('location_id') ?: current_user_location_id();
-            add_direct_customer_debt($customerId, $amount, $notes, $locationId, (int) $user['id']);
+            $debtId = add_direct_customer_debt($customerId, $amount, $notes, $locationId, (int) $user['id']);
+            register_shutdown_function(static function () use ($customerId, $debtId): void {
+                if (function_exists('fastcgi_finish_request')) { @fastcgi_finish_request(); }
+                maybe_auto_send_debt_whatsapp($customerId, $debtId);
+            });
             flash('تم تسجيل الدين المباشر على العميل بنجاح.');
+        } elseif ($action === 'save_debt_whatsapp_settings') {
+            save_debt_whatsapp_settings(
+                post_float('whatsapp_debt_min_amount', 20),
+                post_string('whatsapp_debt_message'),
+                post_string('whatsapp_debt_auto_send') === '1',
+                (int) $user['id']
+            );
+            flash('تم حفظ إعدادات ورسالة واتساب الديون المفتوحة بنجاح.');
         } else {
             throw new RuntimeException('طلب غير صالح لصفحة الديون المفتوحة.');
         }
@@ -1240,7 +1313,11 @@ function handle_post(string $route, array $user): void
             $amount = post_float('amount');
             $notes = post_string('notes');
             $locationId = (int) post_string('location_id') ?: current_user_location_id();
-            add_direct_customer_debt($customerId, $amount, $notes, $locationId, (int) $user['id']);
+            $debtId = add_direct_customer_debt($customerId, $amount, $notes, $locationId, (int) $user['id']);
+            register_shutdown_function(static function () use ($customerId, $debtId): void {
+                if (function_exists('fastcgi_finish_request')) { @fastcgi_finish_request(); }
+                maybe_auto_send_debt_whatsapp($customerId, $debtId);
+            });
             flash('تم تسجيل الدين المباشر على العميل بنجاح.');
             $redirectTo = post_string('redirect_to');
             if ($redirectTo === 'customer_view') {
@@ -1380,6 +1457,7 @@ function handle_post(string $route, array $user): void
         register_shutdown_function(static function () use ($invoiceId): void {
             if (function_exists('fastcgi_finish_request')) { @fastcgi_finish_request(); }
             try { send_invoice_whatsapp($invoiceId); } catch (Throwable $waErr) {}
+            try { maybe_auto_send_invoice_debt_whatsapp($invoiceId); } catch (Throwable $waDebtErr) {}
         });
         // جدولة رسالة استبيان رضا العميل بعد وقت محدد
         try {
@@ -1399,6 +1477,7 @@ function handle_post(string $route, array $user): void
         register_shutdown_function(static function () use ($invoiceId): void {
             if (function_exists('fastcgi_finish_request')) { @fastcgi_finish_request(); }
             try { send_invoice_whatsapp($invoiceId); } catch (Throwable $waErr) {}
+            try { maybe_auto_send_invoice_debt_whatsapp($invoiceId); } catch (Throwable $waDebtErr) {}
         });
         try {
             schedule_invoice_satisfaction_survey($invoiceId);

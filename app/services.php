@@ -6509,6 +6509,7 @@ function debts_rows(?int $locationId = null, array $filters = []): array
             LEFT JOIN invoices i ON i.id = d.invoice_id
             LEFT JOIN locations l ON l.id = COALESCE(d.location_id, i.location_id)
             WHERE d.status = 'open'";
+    $params = [];
     $search = trim((string) ($filters['q'] ?? ''));
     $customerId = (int) ($filters['customer_id'] ?? 0);
     $dateFrom = trim((string) ($filters['date_from'] ?? ''));
@@ -8068,6 +8069,205 @@ function process_daily_birthday_whatsapp(bool $forceResend = false): array
         'failed_count' => $failedCount,
         'sent_names' => $sentNames
     ];
+}
+
+function debt_whatsapp_default_message(): string
+{
+    return "مرحباً أستاذ/ة {name} 🌹\nنود تذكيركم بلطف بوجود مبلغ متبقي بقيمة {amount} ج.م لدى {shop_name}.\nنسعد دائماً بخدمتكم ونتشرف بزيارتكم لتسوية الحساب في أقرب وقت ممكن. شكراً لتفهمكم! ✨";
+}
+
+function debt_whatsapp_settings(): array
+{
+    $minRaw = (float) setting_value('whatsapp_debt_min_amount', '20');
+    if ($minRaw < 0) {
+        $minRaw = 0.0;
+    }
+    $msg = trim((string) setting_value('whatsapp_debt_message', ''));
+    if ($msg === '') {
+        $msg = debt_whatsapp_default_message();
+    }
+    return [
+        'min_amount' => $minRaw,
+        'message' => $msg,
+        'auto_send' => setting_value('whatsapp_debt_auto_send', '0') === '1',
+    ];
+}
+
+function save_debt_whatsapp_settings(float $minAmount, string $message, bool $autoSend, ?int $userId = null): void
+{
+    if ($minAmount < 0) {
+        throw new RuntimeException('الحد الأدنى للمبلغ يجب أن يكون 0 أو أكثر.');
+    }
+    $trimmedMessage = trim($message);
+    if ($trimmedMessage === '') {
+        throw new RuntimeException('نص رسالة الواتساب مطلوب.');
+    }
+    save_setting('whatsapp_debt_min_amount', number_format($minAmount, 2, '.', ''));
+    save_setting('whatsapp_debt_message', $trimmedMessage);
+    save_setting('whatsapp_debt_auto_send', $autoSend ? '1' : '0');
+
+    if ($userId !== null && $userId > 0) {
+        log_audit($userId, 'update', 'whatsapp_debt_settings', null, "تحديث إعدادات ورسالة واتساب الديون المفتوحة (الحد الأدنى > {$minAmount} ج.م)");
+    }
+}
+
+function format_debt_whatsapp_message(string $template, array $ctx): string
+{
+    $amountFormatted = rtrim(rtrim(number_format((float) ($ctx['amount'] ?? 0), 2, '.', ''), '0'), '.');
+    if ($amountFormatted === '') {
+        $amountFormatted = '0';
+    }
+    return str_replace(
+        ['{name}', '{amount}', '{remaining}', '{phone}', '{invoice_number}', '{shop_name}'],
+        [
+            (string) ($ctx['name'] ?? ''),
+            $amountFormatted,
+            $amountFormatted,
+            (string) ($ctx['phone'] ?? ''),
+            (string) ($ctx['invoice_number'] ?? ''),
+            (string) ($ctx['shop_name'] ?? setting_value('shop_name', 'حمزة للعطور')),
+        ],
+        $template
+    );
+}
+
+/**
+ * إرسال رسالة تذكير واتساب لعميل لديه دين مفتوح
+ */
+function send_customer_debt_whatsapp(int $customerId, ?int $debtId = null, ?string $customMessage = null): array
+{
+    $customer = find_customer($customerId);
+    if (!$customer) {
+        return ['success' => false, 'error' => 'العميل غير موجود.'];
+    }
+
+    $customerName = trim((string) ($customer['name'] ?? 'عميل'));
+    $phone = trim((string) ($customer['phone'] ?? ''));
+    if ($phone === '') {
+        return ['success' => false, 'error' => "العميل {$customerName} ليس لديه رقم هاتف مسجل.", 'customer_name' => $customerName, 'phone' => ''];
+    }
+
+    $db = pdo();
+    $remaining = 0.0;
+    $invoiceLabel = 'دين مباشر';
+
+    if ($debtId !== null && $debtId > 0) {
+        $stmt = $db->prepare("
+            SELECT d.id, d.remaining_amount, i.invoice_number
+            FROM customer_debts d
+            LEFT JOIN invoices i ON i.id = d.invoice_id
+            WHERE d.id = ? AND d.customer_id = ? AND d.status = 'open'
+            LIMIT 1
+        ");
+        $stmt->execute([$debtId, $customerId]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            return ['success' => false, 'error' => 'لا يوجد دين مفتوح بهذا الرقم للعميل ' . $customerName . '.', 'customer_name' => $customerName, 'phone' => $phone];
+        }
+        $remaining = (float) ($row['remaining_amount'] ?? 0);
+        if (!empty($row['invoice_number'])) {
+            $invoiceLabel = (string) $row['invoice_number'];
+        }
+    } else {
+        $stmt = $db->prepare("
+            SELECT COALESCE(SUM(d.remaining_amount), 0) AS total_remaining,
+                   COUNT(*) AS open_count,
+                   MAX(i.invoice_number) AS single_invoice_number
+            FROM customer_debts d
+            LEFT JOIN invoices i ON i.id = d.invoice_id
+            WHERE d.customer_id = ? AND d.status = 'open'
+        ");
+        $stmt->execute([$customerId]);
+        $row = $stmt->fetch() ?: [];
+        $remaining = (float) ($row['total_remaining'] ?? 0);
+        $openCount = (int) ($row['open_count'] ?? 0);
+        if ($openCount === 1 && !empty($row['single_invoice_number'])) {
+            $invoiceLabel = (string) $row['single_invoice_number'];
+        } elseif ($openCount > 1) {
+            $invoiceLabel = "{$openCount} فواتير/ديون مفتوحة";
+        }
+    }
+
+    if ($remaining <= 0) {
+        return ['success' => false, 'error' => 'لا يوجد دين مفتوح لهذا العميل.', 'customer_name' => $customerName, 'phone' => $phone];
+    }
+
+    $cfg = debt_whatsapp_settings();
+    $template = ($customMessage !== null && trim($customMessage) !== '') ? trim($customMessage) : $cfg['message'];
+    $storeName = (string) setting_value('shop_name', 'حمزة للعطور');
+
+    $msg = format_debt_whatsapp_message($template, [
+        'name' => $customerName,
+        'amount' => $remaining,
+        'phone' => $phone,
+        'invoice_number' => $invoiceLabel,
+        'shop_name' => $storeName,
+    ]);
+
+    $sent = send_whatsapp_message($phone, $msg, true, 8);
+    if ($sent) {
+        $user = function_exists('current_user') ? current_user() : null;
+        $userId = $user ? (int) ($user['id'] ?? 0) : 0;
+        if ($userId > 0) {
+            log_audit($userId, 'send', 'whatsapp_debt', $customerId, "إرسال رسالة دين مفتوح عبر الواتساب للعميل {$customerName} بقيمة {$remaining} ج.م");
+        }
+        return [
+            'success' => true,
+            'message' => 'تم إرسال رسالة الواتساب بنجاح للعميل ' . $customerName,
+            'customer_name' => $customerName,
+            'phone' => $phone,
+            'amount' => $remaining,
+        ];
+    }
+
+    return [
+        'success' => false,
+        'error' => 'تعذر الإرسال للعميل ' . $customerName . '. تأكد من اتصال خدمة الواتساب وصحة الرقم.',
+        'customer_name' => $customerName,
+        'phone' => $phone,
+    ];
+}
+
+function maybe_auto_send_debt_whatsapp(int $customerId, ?int $debtId = null): void
+{
+    if ($customerId <= 0) {
+        return;
+    }
+    try {
+        $cfg = debt_whatsapp_settings();
+        if (empty($cfg['auto_send'])) {
+            return;
+        }
+        $stmt = pdo()->prepare("SELECT COALESCE(SUM(remaining_amount), 0) FROM customer_debts WHERE customer_id = ? AND status = 'open'");
+        $stmt->execute([$customerId]);
+        $totalOpen = (float) $stmt->fetchColumn();
+        if (round($totalOpen, 2) > round((float) $cfg['min_amount'], 2)) {
+            send_customer_debt_whatsapp($customerId, $debtId);
+        }
+    } catch (Throwable $e) {
+        // Non-fatal background notification
+    }
+}
+
+function maybe_auto_send_invoice_debt_whatsapp(int $invoiceId): void
+{
+    if ($invoiceId <= 0) {
+        return;
+    }
+    try {
+        $cfg = debt_whatsapp_settings();
+        if (empty($cfg['auto_send'])) {
+            return;
+        }
+        $stmt = pdo()->prepare("SELECT id, customer_id FROM customer_debts WHERE invoice_id = ? AND status = 'open' LIMIT 1");
+        $stmt->execute([$invoiceId]);
+        $row = $stmt->fetch();
+        if ($row && (int) ($row['customer_id'] ?? 0) > 0) {
+            maybe_auto_send_debt_whatsapp((int) $row['customer_id'], (int) $row['id']);
+        }
+    } catch (Throwable $e) {
+        // Non-fatal background notification
+    }
 }
 
 /**
