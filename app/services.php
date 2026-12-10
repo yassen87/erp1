@@ -22,6 +22,7 @@ function all_locations(?array $types = null): array
     return $stmt->fetchAll();
 }
 
+
 function all_locations_with_inactive(): array
 {
     return pdo()->query('SELECT * FROM locations ORDER BY is_active DESC, type, id DESC')->fetchAll();
@@ -172,6 +173,7 @@ function all_products(?string $type = null): array
     return $stmt->fetchAll();
 }
 
+
 function all_products_with_stock(?int $locationId = null, ?string $type = null, bool $onlyInitialized = false): array
 {
     if ($locationId === null) {
@@ -200,6 +202,7 @@ function all_products_with_stock(?int $locationId = null, ?string $type = null, 
     $stmt->execute($params);
     return $stmt->fetchAll();
 }
+
 
 function product_rows(array $filters = []): array
 {
@@ -246,6 +249,7 @@ function product_rows(array $filters = []): array
     $stmt->execute($params);
     return $stmt->fetchAll();
 }
+
 
 function find_product(int $id): ?array
 {
@@ -988,6 +992,7 @@ function inventory_rows(?int $locationId = null): array
     return $stmt->fetchAll();
 }
 
+
 function inventory_movements_rows(int $limit = 100, ?int $locationId = null): array
 {
     $sql = 'SELECT im.*, l.name AS location_name, p.name AS product_name, u.name AS user_name 
@@ -1005,6 +1010,7 @@ function inventory_movements_rows(int $limit = 100, ?int $locationId = null): ar
     $stmt->execute($params);
     return $stmt->fetchAll();
 }
+
 
 function inventory_addition_rows(array $filters = [], ?int $locationId = null): array
 {
@@ -1048,6 +1054,7 @@ function inventory_addition_rows(array $filters = [], ?int $locationId = null): 
     $stmt->execute($params);
     return $stmt->fetchAll();
 }
+
 
 function find_inventory_movement(int $movementId): ?array
 {
@@ -1095,34 +1102,59 @@ function create_inventory_additions(array $data, int $userId): void
         throw new RuntimeException('الرجاء تحديد موقع صالح.');
     }
 
-    $productIds = array_values(array_filter((array) ($data['product_id'] ?? []), fn ($id) => is_numeric($id) && (int) $id > 0));
-    $quantities = array_values((array) ($data['quantity'] ?? []));
-    $salePrices = array_values((array) ($data['sale_price'] ?? []));
-    $costPrices = array_values((array) ($data['cost_price'] ?? []));
-    $notesList = array_values((array) ($data['notes'] ?? []));
+    $rows = [];
+    if (!empty($data['items_json'])) {
+        $decoded = json_decode((string) $data['items_json'], true);
+        if (is_array($decoded)) {
+            foreach ($decoded as $item) {
+                $pid = (int) ($item['product_id'] ?? 0);
+                $qty = (float) ($item['quantity'] ?? 0);
+                if ($pid <= 0 || $qty <= 0) {
+                    continue;
+                }
+                $rows[] = [
+                    'product_id' => $pid,
+                    'quantity' => $qty,
+                    'sale_price' => isset($item['sale_price']) && $item['sale_price'] !== '' ? (float) $item['sale_price'] : 0.0,
+                    'cost_price' => isset($item['cost_price']) && $item['cost_price'] !== '' ? (float) $item['cost_price'] : null,
+                    'notes' => trim((string) ($item['notes'] ?? '')),
+                ];
+            }
+        }
+    } else {
+        $productIds = array_values(array_filter((array) ($data['product_id'] ?? []), fn ($id) => is_numeric($id) && (int) $id > 0));
+        $quantities = array_values((array) ($data['quantity'] ?? []));
+        $salePrices = array_values((array) ($data['sale_price'] ?? []));
+        $costPrices = array_values((array) ($data['cost_price'] ?? []));
+        $notesList = array_values((array) ($data['notes'] ?? []));
+        foreach ($productIds as $index => $productId) {
+            $pid = (int) $productId;
+            $qty = (float) ($quantities[$index] ?? 0);
+            if ($pid <= 0 || $qty <= 0) {
+                continue;
+            }
+            $rows[] = [
+                'product_id' => $pid,
+                'quantity' => $qty,
+                'sale_price' => isset($salePrices[$index]) ? (float) $salePrices[$index] : 0.0,
+                'cost_price' => isset($costPrices[$index]) && $costPrices[$index] !== '' ? (float) $costPrices[$index] : null,
+                'notes' => trim((string) ($notesList[$index] ?? '')),
+            ];
+        }
+    }
 
-    if (empty($productIds)) {
+    if (empty($rows)) {
         throw new RuntimeException('يرجى إضافة صنف واحد على الأقل.');
     }
 
     $db = pdo();
     $db->beginTransaction();
     try {
-        foreach ($productIds as $index => $productId) {
-            $productId = (int) $productId;
-            $quantity = (float) ($quantities[$index] ?? 0);
-            if ($productId <= 0 || $quantity <= 0) {
-                continue;
-            }
-            $salePrice = isset($salePrices[$index]) ? (float) $salePrices[$index] : 0;
-            $costPrice = isset($costPrices[$index]) && $costPrices[$index] !== '' ? (float) $costPrices[$index] : null;
-            $notes = trim((string) ($notesList[$index] ?? 'إضافة مخزون'));
-            if ($notes === '') {
-                $notes = 'إضافة مخزون';
-            }
-
-            update_product_prices($productId, $salePrice, $costPrice);
-            move_inventory($db, $locationId, $productId, $quantity, 'initial', $userId, 'manual', null, $notes);
+        $updatePriceStmt = $db->prepare('UPDATE products SET sale_price = ?, cost_price = ? WHERE id = ?');
+        foreach ($rows as $row) {
+            $notes = $row['notes'] !== '' ? $row['notes'] : 'إضافة مخزون';
+            $updatePriceStmt->execute([$row['sale_price'], $row['cost_price'], $row['product_id']]);
+            move_inventory($db, $locationId, $row['product_id'], $row['quantity'], 'initial', $userId, 'manual', null, $notes);
         }
         $db->commit();
     } catch (Throwable $e) {
@@ -1330,6 +1362,7 @@ function customer_rows(array $filters = [], ?int $locationId = null): array
     $stmt->execute($params);
     return $stmt->fetchAll();
 }
+
 
 function all_customers(array $filters = [], ?int $locationId = null): array
 {
@@ -2087,6 +2120,7 @@ function formula_defaults_for_bottle(int $bottleProductId, ?string $qualityGrade
     $stmt->execute($params);
     return $stmt->fetchAll();
 }
+
 
 function upsert_formula_default(array $data): void
 {
@@ -3280,6 +3314,7 @@ function transfers_rows(?int $locationId = null): array
     return $stmt->fetchAll();
 }
 
+
 function supply_transfers_rows(?int $locationId = null, array $filters = []): array
 {
     $sql = "
@@ -3336,6 +3371,7 @@ function supply_transfers_rows(?int $locationId = null, array $filters = []): ar
     return $stmt->fetchAll();
 }
 
+
 function branch_transfers_rows(?int $locationId = null, array $filters = []): array
 {
     $sql = "
@@ -3391,6 +3427,7 @@ function branch_transfers_rows(?int $locationId = null, array $filters = []): ar
     $stmt->execute($params);
     return $stmt->fetchAll();
 }
+
 
 function get_transfer(int $transferId): ?array
 {
@@ -4310,6 +4347,7 @@ function shift_rows_filtered(array $filters): array
     return $stmt->fetchAll();
 }
 
+
 /**
  * Get all users who can close shifts (for filter dropdown)
  */
@@ -4405,6 +4443,7 @@ function shift_rows(?int $locationId = null): array
     $stmt->execute($params);
     return $stmt->fetchAll();
 }
+
 
 function add_attendance(array $data, int $createdBy): void
 {
@@ -4515,6 +4554,129 @@ function attendance_rows(?int $userId = null): array
     return $stmt->fetchAll();
 }
 
+/**
+ * Pair each employee's check-in and check-out for the day/shift into a single row.
+ */
+function attendance_daily_rows(array $filters = []): array
+{
+    $sqlFilters = $filters;
+    $actionFilter = (string) ($sqlFilters['action'] ?? '');
+    unset($sqlFilters['action']);
+
+    $sql = "SELECT a.*, u.name AS user_name, l.name AS location_name
+            FROM attendance_records a
+            JOIN users u ON u.id = a.user_id
+            JOIN locations l ON l.id = a.location_id
+            WHERE 1=1";
+    $params = [];
+
+    if (!empty($sqlFilters['user_id'])) {
+        $sql .= " AND a.user_id = ?";
+        $params[] = (int) $sqlFilters['user_id'];
+    }
+    if (!empty($sqlFilters['location_id'])) {
+        $sql .= " AND a.location_id = ?";
+        $params[] = (int) $sqlFilters['location_id'];
+    }
+    if (!empty($sqlFilters['source'])) {
+        $sql .= " AND a.source = ?";
+        $params[] = $sqlFilters['source'];
+    }
+    if (!empty($sqlFilters['date_from'])) {
+        $sql .= " AND DATE(a.created_at) >= ?";
+        $params[] = $sqlFilters['date_from'];
+    }
+    if (!empty($sqlFilters['date_to'])) {
+        $sql .= " AND DATE(a.created_at) <= ?";
+        $params[] = $sqlFilters['date_to'];
+    }
+    if (!empty($sqlFilters['user_ids'])) {
+        $ids = array_map('intval', (array) $sqlFilters['user_ids']);
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $sql .= " AND a.user_id IN ($placeholders)";
+        $params = array_merge($params, $ids);
+    }
+
+    $sql .= " ORDER BY a.created_at ASC, a.id ASC";
+    $stmt = pdo()->prepare($sql);
+    $stmt->execute($params);
+    $records = $stmt->fetchAll();
+
+    $daily = [];
+    $openIndexByUser = [];
+
+    foreach ($records as $row) {
+        $uid = (int) $row['user_id'];
+        $ts = strtotime((string) $row['created_at']);
+
+        if ($row['action'] === 'check_in') {
+            $daily[] = [
+                'date' => date('Y-m-d', $ts),
+                'sort_ts' => $row['created_at'],
+                'user_id' => $uid,
+                'user_name' => $row['user_name'],
+                'location_id' => (int) $row['location_id'],
+                'location_name' => $row['location_name'],
+                'check_in' => $row,
+                'check_out' => null,
+            ];
+            $openIndexByUser[$uid] = count($daily) - 1;
+        } else {
+            // Pair with open check_in for this user if within 24 hours
+            if (isset($openIndexByUser[$uid])) {
+                $idx = $openIndexByUser[$uid];
+                $inTs = strtotime((string) $daily[$idx]['check_in']['created_at']);
+                if ($ts >= $inTs && ($ts - $inTs) <= 86400) {
+                    $daily[$idx]['check_out'] = $row;
+                    unset($openIndexByUser[$uid]);
+                    continue;
+                }
+            }
+            $daily[] = [
+                'date' => date('Y-m-d', $ts),
+                'sort_ts' => $row['created_at'],
+                'user_id' => $uid,
+                'user_name' => $row['user_name'],
+                'location_id' => (int) $row['location_id'],
+                'location_name' => $row['location_name'],
+                'check_in' => null,
+                'check_out' => $row,
+            ];
+        }
+    }
+
+    if ($actionFilter === 'check_in') {
+        $daily = array_values(array_filter($daily, static fn ($d) => $d['check_in'] !== null));
+    } elseif ($actionFilter === 'check_out') {
+        $daily = array_values(array_filter($daily, static fn ($d) => $d['check_out'] !== null));
+    }
+
+    usort($daily, static fn ($a, $b) => strcmp((string) $b['sort_ts'], (string) $a['sort_ts']));
+    return $daily;
+}
+
+/**
+ * Return seconds elapsed since user's latest check_in if currently checked in, or null.
+ */
+function active_checkin_info(int $userId): ?array
+{
+    $stmt = pdo()->prepare("SELECT action, created_at FROM attendance_records WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 1");
+    $stmt->execute([$userId]);
+    $last = $stmt->fetch();
+    if (!$last || $last['action'] !== 'check_in') {
+        return null;
+    }
+    $elapsed = (new DateTimeImmutable('now'))->getTimestamp() - (new DateTimeImmutable((string) $last['created_at']))->getTimestamp();
+    if ($elapsed < 0 || $elapsed >= 72000) {
+        return null;
+    }
+    return [
+        'checked_in_at' => $last['created_at'],
+        'elapsed_seconds' => $elapsed,
+        'remaining_for_checkout' => max(0, 3600 - $elapsed),
+    ];
+}
+
 function attendance_rows_filtered(array $filters = []): array
 {
     $sql = "SELECT a.*, u.name AS user_name, l.name AS location_name,
@@ -4575,6 +4737,8 @@ function attendance_rows_filtered(array $filters = []): array
     $stmt->execute($params);
     return $stmt->fetchAll();
 }
+
+
 
 function upsert_target(int $locationId, string $date, float $amount, int $userId): void
 {
@@ -4640,6 +4804,7 @@ function target_rows(?int $locationId = null, ?string $date = null): array
     $stmt->execute($params);
     return $stmt->fetchAll();
 }
+
 
 function &target_commission_tiers_cache(): array
 {
@@ -5390,6 +5555,7 @@ function payroll_adjustments_for_month(string $month, ?int $userId = null): arra
     return $stmt->fetchAll();
 }
 
+
 function add_payroll_adjustment(array $data, int $createdBy): void
 {
     $userId = (int) ($data['user_id'] ?? 0);
@@ -5679,6 +5845,7 @@ function expense_rows(?int $locationId = null): array
     return $stmt->fetchAll();
 }
 
+
 function upload_supplier_invoice_image(?array $file): ?string
 {
     if (!$file || !isset($file['error']) || (int) $file['error'] === UPLOAD_ERR_NO_FILE) {
@@ -5879,6 +6046,7 @@ function supplier_invoice_rows(?int $supplierId = null): array
     $stmt->execute($params);
     return $stmt->fetchAll();
 }
+
 
 function report_stats(array $filters = [], ?string $onlyTab = null): array
 {
@@ -6088,21 +6256,25 @@ function output_csv(string $filename, array $rows): never
 
 function recent_invoices(int $limit = 50, ?int $locationId = null): array
 {
-    $sql = 'SELECT i.*, l.name AS location_name, u.name AS user_name, c.name AS customer_name 
-            FROM invoices i 
-            JOIN locations l ON l.id = i.location_id 
-            JOIN users u ON u.id = i.user_id 
-            LEFT JOIN customers c ON c.id = i.customer_id';
+    $innerSql = 'SELECT * FROM invoices';
     $params = [];
     if ($locationId !== null) {
-        $sql .= ' WHERE i.location_id = ?';
+        $innerSql .= ' WHERE location_id = ?';
         $params[] = $locationId;
     }
-    $sql .= ' ORDER BY i.created_at DESC, i.id DESC LIMIT ' . (int) $limit;
+    $innerSql .= ' ORDER BY created_at DESC, id DESC LIMIT ' . (int) $limit;
+
+    $sql = 'SELECT i.*, l.name AS location_name, u.name AS user_name, c.name AS customer_name 
+            FROM (' . $innerSql . ') i 
+            JOIN locations l ON l.id = i.location_id 
+            JOIN users u ON u.id = i.user_id 
+            LEFT JOIN customers c ON c.id = i.customer_id
+            ORDER BY i.created_at DESC, i.id DESC';
     $stmt = pdo()->prepare($sql);
     $stmt->execute($params);
     return $stmt->fetchAll();
 }
+
 
 function search_invoices(array $filters): array
 {
@@ -6528,6 +6700,7 @@ function dashboard_location_sales(?int $locationId = null): array
     return $stmt->fetchAll();
 }
 
+
 function low_stock_rows(?int $locationId = null): array
 {
     $sql = 'SELECT ib.*, l.name AS location_name, p.name AS product_name, p.unit, p.min_stock FROM inventory_balances ib JOIN products p ON p.id = ib.product_id JOIN locations l ON l.id = ib.location_id WHERE p.min_stock > 0 AND ib.quantity <= p.min_stock';
@@ -6541,6 +6714,7 @@ function low_stock_rows(?int $locationId = null): array
     $stmt->execute($params);
     return $stmt->fetchAll();
 }
+
 
 function debts_rows(?int $locationId = null, array $filters = []): array
 {
@@ -6608,6 +6782,7 @@ function debts_rows(?int $locationId = null, array $filters = []): array
     $stmt->execute($params);
     return $stmt->fetchAll();
 }
+
 
 function notification_rows(): array
 {

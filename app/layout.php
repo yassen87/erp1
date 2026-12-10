@@ -253,6 +253,14 @@ function render_layout(string $route, array $user): void
             </div>
         </header>
         <?php if ($flash): ?><div class="alert <?= e($flash['type']) ?>"><?= e(__($flash['message'])) ?></div><?php endif; ?>
+        <?php
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && !in_array($route, ['pos', 'online_pos'], true)) {
+            csrf_token();
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
+        }
+        ?>
         <section class="page-shell">
             <?php render_page($route, $user); ?>
         </section>

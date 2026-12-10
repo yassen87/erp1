@@ -34,7 +34,7 @@ if ($selectedSource) $filters['source'] = $selectedSource;
 if ($dateFrom) $filters['date_from'] = $dateFrom;
 if ($dateTo) $filters['date_to'] = $dateTo;
 
-$rows = attendance_rows_filtered($filters);
+$rows = attendance_daily_rows($filters);
 
 // Pagination
 $perPage = 30;
@@ -121,78 +121,107 @@ $sourceOptions = ['' => 'الكل', 'qr' => 'QR', 'manual' => 'يدوي'];
 
 <div class="panel" style="padding-bottom:0;">
     <div style="overflow-x:auto;">
-    <table style="width:100%; border-collapse:collapse; min-width:800px;">
+    <table style="width:100%; border-collapse:collapse; min-width:850px;">
         <thead>
             <tr style="border-bottom:2px solid var(--line); text-align:right; background:var(--surface-soft);">
-                <th style="padding:10px 12px;">التاريخ والوقت</th>
+                <th style="padding:10px 12px;">التاريخ</th>
                 <th style="padding:10px 12px;">الموظف</th>
                 <th style="padding:10px 12px;">الموقع</th>
-                <th style="padding:10px 12px;">العملية</th>
+                <th style="padding:10px 12px;">الحضور</th>
+                <th style="padding:10px 12px;">الانصراف</th>
                 <th style="padding:10px 12px;">مدة العمل</th>
-                <th style="padding:10px 12px;">المصدر</th>
-                <th style="padding:10px 12px;">الموقع الجغرافي</th>
-                <?php if (has_permission('users_permissions')): ?>
-                    <th style="padding:10px 12px; text-align:center;">الإجراءات</th>
-                <?php endif; ?>
             </tr>
         </thead>
         <tbody>
             <?php if (!$pagedRows): ?>
-                <tr><td colspan="<?= has_permission('users_permissions') ? 8 : 7 ?>" class="muted" style="text-align:center; padding:24px;">لا توجد سجلات مطابقة للفلاتر المحددة.</td></tr>
+                <tr><td colspan="6" class="muted" style="text-align:center; padding:24px;">لا توجد سجلات مطابقة للفلاتر المحددة.</td></tr>
             <?php endif; ?>
-            <?php foreach ($pagedRows as $a): ?>
+            <?php foreach ($pagedRows as $row): ?>
+                <?php
+                $inRec = $row['check_in'];
+                $outRec = $row['check_out'];
+                $canManageAtt = has_permission('users_permissions');
+                $durationText = '-';
+                if ($inRec && $outRec) {
+                    $inDt = new DateTime($inRec['created_at']);
+                    $outDt = new DateTime($outRec['created_at']);
+                    $diff = $inDt->diff($outDt);
+                    $hours = $diff->h + ($diff->days * 24);
+                    $minutes = $diff->i;
+                    $durationText = '';
+                    if ($hours > 0) $durationText .= $hours . ' ساعة ';
+                    if ($minutes > 0 || $hours === 0) $durationText .= $minutes . ' دقيقة';
+                }
+                ?>
                 <tr style="border-bottom:1px solid var(--line);">
-                    <td style="padding:10px 12px;"><?= format_datetime($a['created_at']) ?></td>
-                    <td style="padding:10px 12px;"><strong><?= e($a['user_name']) ?></strong></td>
-                    <td style="padding:10px 12px;"><?= e($a['location_name']) ?></td>
+                    <td style="padding:10px 12px; white-space:nowrap;"><strong><?= e($row['date']) ?></strong></td>
+                    <td style="padding:10px 12px;"><strong><?= e($row['user_name']) ?></strong></td>
+                    <td style="padding:10px 12px;"><?= e($row['location_name']) ?></td>
                     <td style="padding:10px 12px;">
-                        <span class="badge" style="<?= $a['action'] === 'check_in' ? 'background:#e7f6eb;color:#16803d;' : 'background:#fff2cf;color:#b76a00;' ?>">
-                            <?= $a['action'] === 'check_in' ? 'حضور' : 'انصراف' ?>
-                        </span>
-                    </td>
-                    <td style="padding:10px 12px;">
-                        <?php
-                        $durationText = '-';
-                        if ($a['action'] === 'check_out' && !empty($a['matching_check_in'])) {
-                            $in = new DateTime($a['matching_check_in']);
-                            $out = new DateTime($a['created_at']);
-                            $diff = $in->diff($out);
-                            $hours = $diff->h + ($diff->days * 24);
-                            $minutes = $diff->i;
-                            $durationText = "";
-                            if ($hours > 0) $durationText .= $hours . " ساعة ";
-                            if ($minutes > 0 || $hours === 0) $durationText .= $minutes . " دقيقة";
-                        }
-                        echo e($durationText);
-                        ?>
-                    </td>
-                    <td style="padding:10px 12px;"><span class="chip"><?= e($a['source'] === 'qr' ? 'QR' : 'يدوي') ?></span></td>
-                    <td style="padding:10px 12px;">
-                        <?php if ($a['latitude'] && $a['longitude']): ?>
-                            <a href="https://maps.google.com/?q=<?= e($a['latitude']) ?>,<?= e($a['longitude']) ?>" target="_blank" style="color:var(--primary); font-weight:700;">📍</a>
+                        <?php if ($inRec): ?>
+                            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                <span class="badge" style="background:#e7f6eb;color:#16803d;font-weight:700;">
+                                    🟢 <?= e(date('h:i A', strtotime($inRec['created_at']))) ?>
+                                </span>
+                                <span class="chip" style="font-size:11px;"><?= e($inRec['source'] === 'qr' ? 'QR' : 'يدوي') ?></span>
+                                <?php if (!empty($inRec['latitude']) && !empty($inRec['longitude'])): ?>
+                                    <a href="https://maps.google.com/?q=<?= e($inRec['latitude']) ?>,<?= e($inRec['longitude']) ?>" target="_blank" title="موقع الحضور" style="text-decoration:none;">📍</a>
+                                <?php endif; ?>
+                                <?php if ($canManageAtt): ?>
+                                    <button type="button" class="btn small" style="padding:2px 7px; font-size:11px;" onclick="openEditAttendance(<?= e(json_encode([
+                                        'id' => $inRec['id'],
+                                        'user_id' => $inRec['user_id'],
+                                        'user_name' => $row['user_name'],
+                                        'action' => 'check_in',
+                                        'date' => date('Y-m-d', strtotime($inRec['created_at'])),
+                                        'time' => date('H:i', strtotime($inRec['created_at'])),
+                                        'notes' => $inRec['notes'] ?? ''
+                                    ])) ?>)">تعديل</button>
+                                    <form method="post" action="index.php?r=attendance" class="inline" onsubmit="return confirm('هل أنت متأكد من حذف سجل الحضور؟')">
+                                        <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+                                        <input type="hidden" name="action" value="delete_attendance">
+                                        <input type="hidden" name="attendance_id" value="<?= e($inRec['id']) ?>">
+                                        <button class="btn small danger" style="padding:2px 7px; font-size:11px;">حذف</button>
+                                    </form>
+                                <?php endif; ?>
+                            </div>
                         <?php else: ?>
                             <span class="muted">-</span>
                         <?php endif; ?>
                     </td>
-                    <?php if (has_permission('users_permissions')): ?>
-                        <td style="padding:10px 12px; text-align:center; white-space:nowrap;">
-                            <button type="button" class="btn small" onclick="openEditAttendance(<?= e(json_encode([
-                                'id' => $a['id'],
-                                'user_id' => $a['user_id'],
-                                'user_name' => $a['user_name'],
-                                'action' => $a['action'],
-                                'date' => date('Y-m-d', strtotime($a['created_at'])),
-                                'time' => date('H:i', strtotime($a['created_at'])),
-                                'notes' => $a['notes']
-                            ])) ?>)">تعديل</button>
-                            <form method="post" class="inline" onsubmit="return confirm('هل أنت متأكد من حذف هذا السجل؟')">
-                                <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
-                                <input type="hidden" name="action" value="delete_attendance">
-                                <input type="hidden" name="attendance_id" value="<?= e($a['id']) ?>">
-                                <button class="btn small danger">حذف</button>
-                            </form>
-                        </td>
-                    <?php endif; ?>
+                    <td style="padding:10px 12px;">
+                        <?php if ($outRec): ?>
+                            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                <span class="badge" style="background:#fff2cf;color:#b76a00;font-weight:700;">
+                                    🔴 <?= e(date('h:i A', strtotime($outRec['created_at']))) ?>
+                                </span>
+                                <span class="chip" style="font-size:11px;"><?= e($outRec['source'] === 'qr' ? 'QR' : 'يدوي') ?></span>
+                                <?php if (!empty($outRec['latitude']) && !empty($outRec['longitude'])): ?>
+                                    <a href="https://maps.google.com/?q=<?= e($outRec['latitude']) ?>,<?= e($outRec['longitude']) ?>" target="_blank" title="موقع الانصراف" style="text-decoration:none;">📍</a>
+                                <?php endif; ?>
+                                <?php if ($canManageAtt): ?>
+                                    <button type="button" class="btn small" style="padding:2px 7px; font-size:11px;" onclick="openEditAttendance(<?= e(json_encode([
+                                        'id' => $outRec['id'],
+                                        'user_id' => $outRec['user_id'],
+                                        'user_name' => $row['user_name'],
+                                        'action' => 'check_out',
+                                        'date' => date('Y-m-d', strtotime($outRec['created_at'])),
+                                        'time' => date('H:i', strtotime($outRec['created_at'])),
+                                        'notes' => $outRec['notes'] ?? ''
+                                    ])) ?>)">تعديل</button>
+                                    <form method="post" action="index.php?r=attendance" class="inline" onsubmit="return confirm('هل أنت متأكد من حذف سجل الانصراف؟')">
+                                        <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+                                        <input type="hidden" name="action" value="delete_attendance">
+                                        <input type="hidden" name="attendance_id" value="<?= e($outRec['id']) ?>">
+                                        <button class="btn small danger" style="padding:2px 7px; font-size:11px;">حذف</button>
+                                    </form>
+                                <?php endif; ?>
+                            </div>
+                        <?php else: ?>
+                            <span class="badge" style="background:#f1f5f9;color:#64748b;">لم ينصرف بعد</span>
+                        <?php endif; ?>
+                    </td>
+                    <td style="padding:10px 12px; font-weight:700;"><?= e($durationText) ?></td>
                 </tr>
             <?php endforeach; ?>
         </tbody>

@@ -1632,16 +1632,17 @@ function handle_post(string $route, array $user): void
             }
             require_location_access((int) $loc['id']);
 
-            // GPS Lock verification (must be within 10 meters)
+            // GPS Lock verification (uses branch geo_radius_m, default 100 meters)
             if ($loc['latitude'] === null || $loc['longitude'] === null) {
                 throw new RuntimeException('إحداثيات هذا الفرع غير مسجلة بالنظام. يرجى مراجعة الإدارة.');
             }
             if ($lat === null || $lng === null) {
                 throw new RuntimeException('يرجى تفعيل الـ GPS والسماح للمتصفح بالوصول لموقعك الجغرافي لتسجيل الحضور.');
             }
+            $allowedRadius = (float) (($loc['geo_radius_m'] ?? 0) > 0 ? $loc['geo_radius_m'] : 100);
             $distance = calculate_distance((float)$lat, (float)$lng, (float)$loc['latitude'], (float)$loc['longitude']);
-            if ($distance > 20.0) {
-                throw new RuntimeException('أنت بعيد جداً عن الفرع. المسافة الحالية: ' . round($distance, 1) . ' متر. يجب أن تكون على بعد 20 متراً على الأكثر لتسجيل حضور/انصراف.');
+            if ($distance > $allowedRadius) {
+                throw new RuntimeException('أنت بعيد جداً عن الفرع. المسافة الحالية: ' . round($distance, 1) . ' متر. يجب أن تكون على بعد ' . round($allowedRadius) . ' متر على الأكثر لتسجيل حضور/انصراف.');
             }
 
             // Double scan / status check verification
@@ -1651,6 +1652,20 @@ function handle_post(string $route, array $user): void
                     throw new RuntimeException('لقد قمت بتسجيل الحضور بالفعل.');
                 } else {
                     throw new RuntimeException('يجب تسجيل الحضور أولاً قبل تسجيل الانصراف.');
+                }
+            }
+
+            // Enforce minimum 1 hour (3600 seconds) between check-in and check-out
+            if ($scanAction === 'check_out') {
+                $lastInStmt = $db->prepare("SELECT created_at FROM attendance_records WHERE user_id = ? AND action = 'check_in' ORDER BY created_at DESC, id DESC LIMIT 1");
+                $lastInStmt->execute([(int) $user['id']]);
+                $lastInAt = $lastInStmt->fetchColumn();
+                if ($lastInAt) {
+                    $elapsedSeconds = (new DateTimeImmutable('now'))->getTimestamp() - (new DateTimeImmutable((string) $lastInAt))->getTimestamp();
+                    if ($elapsedSeconds < 3600) {
+                        $remainingMinutes = max(1, (int) ceil((3600 - $elapsedSeconds) / 60));
+                        throw new RuntimeException('لا يمكن تسجيل الانصراف قبل مرور ساعة على الأقل من تسجيل الحضور. المتبقي: ' . $remainingMinutes . ' دقيقة.');
+                    }
                 }
             }
             

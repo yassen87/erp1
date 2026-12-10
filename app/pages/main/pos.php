@@ -31,6 +31,10 @@ if ($posLocationId <= 0) {
 
 // Ensure posLocationId is saved in session
 $_SESSION['pos_location_id'] = $posLocationId;
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_SESSION_ACTIVE) {
+    csrf_token();
+    session_write_close();
+}
 
 // Resolve current branch name
 $currentLocationName = 'فرع غير محدد';

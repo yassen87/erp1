@@ -9,6 +9,10 @@ if ($userLocationId !== null) {
 $tab = $_GET['tab'] ?? 'scan';
 
 $canAction = get_next_attendance_action((int) $user['id']);
+$activeCheckIn = ($canAction === 'check_out') ? active_checkin_info((int) $user['id']) : null;
+$checkoutBlockedMinutes = ($activeCheckIn && $activeCheckIn['remaining_for_checkout'] > 0)
+    ? max(1, (int) ceil($activeCheckIn['remaining_for_checkout'] / 60))
+    : 0;
 ?>
 <section class="page-head">
     <div>
@@ -52,13 +56,15 @@ $canAction = get_next_attendance_action((int) $user['id']);
                             <?php endif; ?>
                         </td>
                         <td style="padding:10px;">
-                            <form method="post" class="inline" style="display:flex; gap:6px; align-items:center; margin:0;">
+                            <form method="post" class="inline" style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:0;">
                                 <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
                                 <input type="hidden" name="action" value="update_location_geo">
                                 <input type="hidden" name="location_id" value="<?= e($l['id']) ?>">
-                                <input type="number" step="0.0000001" name="latitude" value="<?= e($l['latitude'] ?? '') ?>" placeholder="Latitude" style="width:100px; padding:4px;" required>
-                                <input type="number" step="0.0000001" name="longitude" value="<?= e($l['longitude'] ?? '') ?>" placeholder="Longitude" style="width:100px; padding:4px;" required>
-                                <button type="button" class="btn small" onclick="getCurrentLocationForBranch(this)">📍 موقعي</button>
+                                <input type="number" step="0.0000001" name="latitude" value="<?= e($l['latitude'] ?? '') ?>" placeholder="Latitude" style="width:105px; padding:4px;" required>
+                                <input type="number" step="0.0000001" name="longitude" value="<?= e($l['longitude'] ?? '') ?>" placeholder="Longitude" style="width:105px; padding:4px;" required>
+                                <button type="button" class="btn small" onclick="fillLocationFromGPS(this.form.querySelector('[name=latitude]'), this.form.querySelector('[name=longitude]'), this)">📍 موقعي</button>
+                                <button type="button" class="btn small" onclick="openBranchMapPicker(this.form.querySelector('[name=latitude]'), this.form.querySelector('[name=longitude]'))">🗺️ خريطة</button>
+                                <button type="button" class="btn small" onclick="applyMapLinkPrompt(this.form.querySelector('[name=latitude]'), this.form.querySelector('[name=longitude]'))">🔗 رابط</button>
                                 <button class="btn small primary">حفظ</button>
                             </form>
                         </td>
@@ -119,6 +125,7 @@ $canAction = get_next_attendance_action((int) $user['id']);
         }
     }
     </script>
+    <?php require __DIR__ . '/../../partials/location_picker.php'; ?>
 
 <?php else: ?>
     <!-- QR Scanning Camera Tab -->
@@ -138,8 +145,15 @@ $canAction = get_next_attendance_action((int) $user['id']);
                 <?php endif; ?>
             </div>
         </div>
-        
-        <button type="button" class="btn primary" id="btn-start-scanner" style="padding: 10px 24px; font-size:14px; margin-bottom: 15px;">📷 فتح كاميرا الهاتف للمسح</button>
+
+        <?php if ($checkoutBlockedMinutes > 0): ?>
+            <div class="alert danger" style="margin-bottom: 16px; text-align:center;">
+                ⏳ تم تسجيل حضورك منذ <?= e((int) floor($activeCheckIn['elapsed_seconds'] / 60)) ?> دقيقة. لا يمكن تسجيل الانصراف إلا بعد مرور ساعة على الأقل من الحضور (المتبقي: <strong><?= e($checkoutBlockedMinutes) ?> دقيقة</strong>).
+            </div>
+            <button type="button" class="btn primary" id="btn-start-scanner" disabled style="padding: 10px 24px; font-size:14px; margin-bottom: 15px; opacity: 0.55; cursor: not-allowed;">📷 فتح كاميرا الهاتف للمسح</button>
+        <?php else: ?>
+            <button type="button" class="btn primary" id="btn-start-scanner" style="padding: 10px 24px; font-size:14px; margin-bottom: 15px;">📷 فتح كاميرا الهاتف للمسح</button>
+        <?php endif; ?>
         
         <div id="scanner-container" style="display:none; margin: 20px 0;">
             <div id="reader" style="width: 100%; max-width: 400px; margin: 0 auto; border: 2px solid var(--line); border-radius: 12px; overflow: hidden; background:#000;"></div>
@@ -266,7 +280,15 @@ $canAction = get_next_attendance_action((int) $user['id']);
         
         const selectedAction = document.getElementById('scan_action_select_val').value;
         document.getElementById('scan-action-input').value = selectedAction;
-        document.getElementById('qr-scan-form').submit();
+
+        const latVal = document.getElementById('lat-input').value;
+        const lngVal = document.getElementById('lng-input').value;
+        const form = document.getElementById('qr-scan-form');
+        if (!latVal || !lngVal) {
+            fetchGeolocation(() => form.submit());
+        } else {
+            form.submit();
+        }
     }
 
     function onScanFailure(error) {
@@ -277,8 +299,9 @@ $canAction = get_next_attendance_action((int) $user['id']);
         // Fetch geolocation immediately on load to pre-populate inputs and request permission early
         fetchGeolocation();
 
-        // Auto start scanner if previously allowed
-        if (localStorage.getItem('camera_allowed') === 'true') {
+        // Auto start scanner if previously allowed and not blocked by 1h cooldown
+        const startBtn = document.getElementById('btn-start-scanner');
+        if (localStorage.getItem('camera_allowed') === 'true' && startBtn && !startBtn.disabled) {
             startScanner();
         }
     });

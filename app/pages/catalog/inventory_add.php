@@ -189,6 +189,7 @@ $products = all_products();
 
 <form class="panel" id="inventory-add-form" method="post" action="index.php?r=inventory_add">
     <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+    <input type="hidden" name="items_json" id="inventory-items-json" value="">
 
     <div class="grid-form" style="margin-bottom: 18px; display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
         <label>الموقع<select name="location_id" id="inventory-location-select" required>
@@ -227,12 +228,8 @@ $products = all_products();
             <tbody id="inventory-add-items">
                 <tr class="inventory-row">
                     <td style="padding: 10px;">
-                        <select name="product_id[]" class="inventory-product-select" required>
-                            <option value="">-- اختر صنفاً --</option>
-                            <?php foreach ($products as $product): ?>
-                                <option value="<?= e($product['id']) ?>" data-sale="<?= e($product['sale_price']) ?>" data-cost="<?= e($product['cost_price'] ?? '') ?>"><?= e($product['name']) ?> (<?= e($product['unit'] === 'gram' ? 'جرام' : 'قطعة') ?>)</option>
-                            <?php endforeach; ?>
-                        </select>
+                        <input type="hidden" name="product_id[]" class="inventory-product-id">
+                        <input type="text" class="inventory-product-search" placeholder="ابحث باسم الصنف أو الباركود..." autocomplete="off" style="width:100%; min-width:200px;">
                     </td>
                     <td style="padding: 10px; text-align:center;">
                         <span class="current-stock-val" style="font-weight:700; color:var(--muted);">-</span>
@@ -266,12 +263,8 @@ $products = all_products();
 <template id="inventory-row-template">
     <tr class="inventory-row">
         <td style="padding: 10px;">
-            <select name="product_id[]" class="inventory-product-select" required>
-                <option value="">-- اختر صنفاً --</option>
-                <?php foreach ($products as $product): ?>
-                    <option value="<?= e($product['id']) ?>" data-sale="<?= e($product['sale_price']) ?>" data-cost="<?= e($product['cost_price'] ?? '') ?>"><?= e($product['name']) ?> (<?= e($product['unit'] === 'gram' ? 'جرام' : 'قطعة') ?>)</option>
-                <?php endforeach; ?>
-            </select>
+            <input type="hidden" name="product_id[]" class="inventory-product-id">
+            <input type="text" class="inventory-product-search" placeholder="ابحث باسم الصنف أو الباركود..." autocomplete="off" style="width:100%; min-width:200px;">
         </td>
         <td style="padding: 10px; text-align:center;">
             <span class="current-stock-val" style="font-weight:700; color:var(--muted);">-</span>
@@ -293,6 +286,20 @@ $products = all_products();
         </td>
     </tr>
 </template>
+
+<div id="inv-shared-dropdown" style="display:none; position:fixed; z-index:99999; background:var(--surface, #fff); border:1.5px solid var(--primary, #b98418); border-radius:10px; box-shadow:0 12px 30px rgba(0,0,0,0.18); max-height:260px; overflow-y:auto;"></div>
+
+<script>
+const INVENTORY_PRODUCTS = <?= json_encode(array_map(static fn ($p) => [
+    'id' => (int) $p['id'],
+    'name' => (string) $p['name'],
+    'unit' => $p['unit'] === 'gram' ? 'جرام' : 'قطعة',
+    'sale' => (string) ($p['sale_price'] ?? '0'),
+    'cost' => (string) ($p['cost_price'] ?? ''),
+    'barcode' => (string) ($p['barcode'] ?? ''),
+], $products), JSON_UNESCAPED_UNICODE) ?>;
+const INVENTORY_PRODUCTS_BY_ID = new Map(INVENTORY_PRODUCTS.map(p => [String(p.id), p]));
+</script>
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
@@ -358,13 +365,83 @@ document.addEventListener('DOMContentLoaded', () => {
     // Show notification immediately upon entering the page
     setTimeout(syncBranchNotification, 150);
 
+    const sharedDropdown = document.getElementById('inv-shared-dropdown');
+    let activeSearchRow = null;
+
+    if (sharedDropdown && sharedDropdown.parentNode !== document.body) {
+        document.body.appendChild(sharedDropdown);
+    }
+
+    function positionDropdownForInput(inputEl) {
+        const rect = inputEl.getBoundingClientRect();
+        sharedDropdown.style.left = rect.left + 'px';
+        sharedDropdown.style.top = (rect.bottom + 4) + 'px';
+        sharedDropdown.style.width = Math.max(rect.width, 280) + 'px';
+    }
+
+    function renderProductDropdown(row, query) {
+        const searchInput = row.querySelector('.inventory-product-search');
+        if (!searchInput || !sharedDropdown) return;
+        activeSearchRow = row;
+        const q = (query || '').trim().toLowerCase();
+        const matches = [];
+        for (let i = 0; i < INVENTORY_PRODUCTS.length; i++) {
+            const p = INVENTORY_PRODUCTS[i];
+            if (!q || p.name.toLowerCase().includes(q) || (p.barcode && p.barcode.toLowerCase().includes(q))) {
+                matches.push(p);
+                if (matches.length >= 40) break;
+            }
+        }
+        sharedDropdown.innerHTML = '';
+        if (matches.length === 0) {
+            const empty = document.createElement('div');
+            empty.style.cssText = 'padding:10px 12px; color:var(--muted); font-size:13px;';
+            empty.textContent = 'لا توجد أصناف مطابقة';
+            sharedDropdown.appendChild(empty);
+        } else {
+            const frag = document.createDocumentFragment();
+            for (const p of matches) {
+                const item = document.createElement('div');
+                item.style.cssText = 'padding:8px 12px; cursor:pointer; border-bottom:1px solid var(--line); font-size:13px; display:flex; justify-content:space-between; gap:8px;';
+                item.innerHTML = '<span>' + p.name.replace(/</g, '&lt;') + '</span><span style="color:var(--muted); font-size:11.5px;">(' + p.unit + ')</span>';
+                item.addEventListener('mousedown', (ev) => {
+                    ev.preventDefault();
+                    selectProductForRow(row, p);
+                    sharedDropdown.style.display = 'none';
+                });
+                frag.appendChild(item);
+            }
+            sharedDropdown.appendChild(frag);
+        }
+        positionDropdownForInput(searchInput);
+        sharedDropdown.style.display = 'block';
+    }
+
+    function selectProductForRow(row, p) {
+        const idInput = row.querySelector('.inventory-product-id');
+        const searchInput = row.querySelector('.inventory-product-search');
+        const saleInput = row.querySelector('input[name="sale_price[]"]');
+        const costInput = row.querySelector('input[name="cost_price[]"]');
+        if (idInput) idInput.value = p ? String(p.id) : '';
+        if (searchInput) searchInput.value = p ? (p.name + ' (' + p.unit + ')') : '';
+        if (saleInput) saleInput.value = p ? (p.sale ?? '0') : '0';
+        if (costInput) costInput.value = p ? (p.cost ?? '') : '';
+        updateRowStock(row);
+    }
+
+    document.addEventListener('click', (e) => {
+        if (sharedDropdown && !sharedDropdown.contains(e.target) && !e.target.classList?.contains('inventory-product-search')) {
+            sharedDropdown.style.display = 'none';
+        }
+    });
+
     function updateRowStock(row) {
-        const productSelect = row.querySelector('.inventory-product-select');
+        const idInput = row.querySelector('.inventory-product-id');
         const stockValSpan = row.querySelector('.current-stock-val');
-        if (!locationSelect || !productSelect || !stockValSpan) return;
+        if (!locationSelect || !idInput || !stockValSpan) return;
 
         const locationId = locationSelect.value;
-        const productId = productSelect.value;
+        const productId = idInput.value;
 
         if (!locationId || !productId) {
             stockValSpan.textContent = '-';
@@ -398,27 +475,22 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function attachRowListeners(row) {
-        const productSelect = row.querySelector('.inventory-product-select');
-        const saleInput = row.querySelector('input[name="sale_price[]"]');
-        const costInput = row.querySelector('input[name="cost_price[]"]');
+        const idInput = row.querySelector('.inventory-product-id');
+        const searchInput = row.querySelector('.inventory-product-search');
         const removeButton = row.querySelector('.inventory-remove-row');
 
-        if (typeof makeSelectSearchable === 'function') {
-            makeSelectSearchable(productSelect);
-        }
-
-        if (productSelect) {
-            productSelect.addEventListener('change', () => {
-                const option = productSelect.options[productSelect.selectedIndex];
-                if (!option || !option.value) {
-                    saleInput.value = '0';
-                    costInput.value = '';
-                    updateRowStock(row);
-                    return;
+        if (searchInput) {
+            searchInput.addEventListener('focus', () => {
+                renderProductDropdown(row, searchInput.value);
+            });
+            searchInput.addEventListener('input', () => {
+                if (idInput) idInput.value = '';
+                renderProductDropdown(row, searchInput.value);
+            });
+            searchInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && sharedDropdown) {
+                    sharedDropdown.style.display = 'none';
                 }
-                saleInput.value = option.dataset.sale ?? '0';
-                costInput.value = option.dataset.cost ?? '';
-                updateRowStock(row);
             });
         }
 
@@ -452,14 +524,29 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     form.addEventListener('submit', (e) => {
-        const selectedProductIds = Array.from(form.querySelectorAll('select[name="product_id[]"]'))
-            .map(select => select.value)
-            .filter(Boolean);
-        if (selectedProductIds.length === 0) {
+        const payload = [];
+        const rows = itemsBody.querySelectorAll('.inventory-row');
+        for (const row of rows) {
+            const pid = parseInt(row.querySelector('.inventory-product-id')?.value || '0', 10);
+            const qty = parseFloat(row.querySelector('input[name="quantity[]"]')?.value || '0');
+            if (pid > 0 && qty > 0) {
+                payload.push({
+                    product_id: pid,
+                    quantity: qty,
+                    sale_price: row.querySelector('input[name="sale_price[]"]')?.value ?? '0',
+                    cost_price: row.querySelector('input[name="cost_price[]"]')?.value ?? '',
+                    notes: row.querySelector('input[name="notes[]"]')?.value ?? '',
+                });
+            }
+        }
+        if (payload.length === 0) {
             e.preventDefault();
             alert('يرجى إضافة صنف واحد على الأقل قبل حفظ الإضافات.');
             return;
         }
+        document.getElementById('inventory-items-json').value = JSON.stringify(payload);
+        // Disable per-row inputs so large batches never hit max_input_vars
+        itemsBody.querySelectorAll('input').forEach(inp => { inp.disabled = true; });
     });
 
     const initialRow = itemsBody.querySelector('.inventory-row');
@@ -490,32 +577,26 @@ document.addEventListener('DOMContentLoaded', () => {
                         return;
                     }
                     const p = data.product;
-                    // Try to find an empty row first
                     let targetRow = null;
                     const rows = itemsBody.querySelectorAll('.inventory-row');
                     for (const row of rows) {
-                        const sel = row.querySelector('select[name="product_id[]"]');
-                        if (sel && !sel.value) { targetRow = row; break; }
+                        const idInp = row.querySelector('.inventory-product-id');
+                        if (idInp && !idInp.value) { targetRow = row; break; }
                     }
-                    // No empty row → add one
                     if (!targetRow) {
                         const clone = rowTemplate.content.cloneNode(true);
                         itemsBody.appendChild(clone);
                         targetRow = itemsBody.querySelector('.inventory-row:last-child');
                         attachRowListeners(targetRow);
                     }
-                    // Select the product
-                    const sel = targetRow.querySelector('select[name="product_id[]"]');
-                    if (sel) {
-                        sel.value = p.id;
-                        sel.dispatchEvent(new Event('change'));
-                        // If makeSelectSearchable is wrapping it, update the display
-                        const wrapper = sel.closest('.custom-select-wrapper');
-                        if (wrapper) {
-                            const display = wrapper.querySelector('.custom-select-display');
-                            if (display) display.textContent = sel.options[sel.selectedIndex]?.text || '';
-                        }
-                    }
+                    const cached = INVENTORY_PRODUCTS_BY_ID.get(String(p.id)) || {
+                        id: p.id,
+                        name: p.name,
+                        unit: p.unit === 'gram' ? 'جرام' : 'قطعة',
+                        sale: p.sale_price ?? '0',
+                        cost: p.cost_price ?? '',
+                    };
+                    selectProductForRow(targetRow, cached);
                     barcodeScanMsg.textContent = '✅ ' + p.name;
                     barcodeScanMsg.style.color = 'var(--success, green)';
                     barcodeScanInput.value = '';

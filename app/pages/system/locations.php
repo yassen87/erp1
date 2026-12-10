@@ -36,16 +36,22 @@ $typeLabels = [
     </label>
 
     <label><?= e(__('خط العرض (Latitude)')) ?>
-        <input name="latitude" type="text" value="<?= e($editLocation['latitude'] ?? '') ?>" placeholder="اختياري للحضور الجغرافي" style="padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface-soft); font-family:inherit;">
+        <input id="loc-lat-input" name="latitude" type="text" value="<?= e($editLocation['latitude'] ?? '') ?>" placeholder="اختياري للحضور الجغرافي" style="padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface-soft); font-family:inherit;">
     </label>
 
     <label><?= e(__('خط الطول (Longitude)')) ?>
-        <input name="longitude" type="text" value="<?= e($editLocation['longitude'] ?? '') ?>" placeholder="اختياري للحضور الجغرافي" style="padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface-soft); font-family:inherit;">
+        <input id="loc-lng-input" name="longitude" type="text" value="<?= e($editLocation['longitude'] ?? '') ?>" placeholder="اختياري للحضور الجغرافي" style="padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface-soft); font-family:inherit;">
     </label>
 
     <label><?= e(__('نطاق الحضور (بالمتر)')) ?>
         <input name="geo_radius_m" type="number" min="10" step="10" value="<?= e($editLocation['geo_radius_m'] ?? 100) ?>" style="padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface-soft); font-family:inherit;">
     </label>
+
+    <div style="display: flex; gap: 6px; align-self: end; flex-wrap: wrap;">
+        <button type="button" class="btn small" onclick="fillLocationFromGPS(document.getElementById('loc-lat-input'), document.getElementById('loc-lng-input'), this)">📍 موقعي (GPS)</button>
+        <button type="button" class="btn small" onclick="openBranchMapPicker(document.getElementById('loc-lat-input'), document.getElementById('loc-lng-input'))">🗺️ اختيار من الخريطة</button>
+        <button type="button" class="btn small" onclick="applyMapLinkPrompt(document.getElementById('loc-lat-input'), document.getElementById('loc-lng-input'))">🔗 لصق رابط خريطة</button>
+    </div>
 
     <div style="display: flex; gap: 8px; align-self: end;">
         <button class="btn primary" style="height:38px; border-radius:8px; font-weight:bold;">
@@ -92,3 +98,5 @@ $typeLabels = [
         </tbody>
     </table>
 </div>
+
+<?php require __DIR__ . '/../../partials/location_picker.php'; ?>

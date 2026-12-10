@@ -462,6 +462,7 @@ function ensure_schema_updates(bool $force = false): void
         ['wasted_products', 'idx_waste_created_at', '(created_at)'],
         ['invoice_shipping', 'idx_shipping_tracking', '(tracking_number)'],
         ['invoice_shipping', 'idx_shipping_phone2', '(phone2)'],
+        ['invoices', 'idx_invoices_created_id', '(created_at, id)'],
     ];
     try {
         $existingIdxStmt = $db->query("SELECT TABLE_NAME, INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE()");
