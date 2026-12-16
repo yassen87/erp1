@@ -4269,21 +4269,42 @@ option.low-stock {
 
         const targetTabId = activeTabId; // Capture tab ID before async fetch
 
-        fetch('index.php?r=quick_add_customer', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded'
-            },
-            body: params
-        })
-            .then(async response => {
-                const rawText = await response.text();
-                try {
-                    return JSON.parse(rawText);
-                } catch (parseErr) {
-                    throw new Error('استجابة غير متوقعة من الخادم (HTTP ' + response.status + '). يرجى إعادة تحميل الصفحة.');
-                }
+        const postQuickCustomerWithRetry = (attempt = 0) => {
+            const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const timeoutId = controller ? setTimeout(() => controller.abort(), 12000) : null;
+
+            return fetch('index.php?r=quick_add_customer', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded'
+                },
+                body: params,
+                signal: controller ? controller.signal : undefined
             })
+                .then(async response => {
+                    if (timeoutId) clearTimeout(timeoutId);
+                    const rawText = await response.text();
+                    try {
+                        return JSON.parse(rawText);
+                    } catch (parseErr) {
+                        throw new Error('استجابة غير متوقعة من الخادم (HTTP ' + response.status + '). يرجى إعادة تحميل الصفحة.');
+                    }
+                })
+                .catch(err => {
+                    if (timeoutId) clearTimeout(timeoutId);
+                    const isNetworkErr = err && (err.name === 'AbortError' || err.name === 'TypeError' || /failed to fetch|networkerror|load failed/i.test(String(err.message || '')));
+                    if (isNetworkErr && attempt < 2) {
+                        return new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)))
+                            .then(() => postQuickCustomerWithRetry(attempt + 1));
+                    }
+                    if (isNetworkErr) {
+                        throw new Error('تعذر الاتصال بالخادم حالياً بسبب ضغط الشبكة، يرجى المحاولة مرة أخرى.');
+                    }
+                    throw err;
+                });
+        };
+
+        postQuickCustomerWithRetry(0)
             .then(data => {
                 if (data && data.code === 'csrf_expired' && data.new_csrf && !retriedWithFreshCsrf) {
                     document.querySelectorAll('input[name="csrf"]').forEach(el => {
