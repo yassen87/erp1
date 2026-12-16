@@ -1194,7 +1194,7 @@ function handle_post(string $route, array $user): void
             flash('تم تعديل أمر التحويل بنجاح.');
         } else {
             create_branch_transfer($_POST, (int) $user['id']);
-            flash('تم إنشاء أمر التحويل وخصم الكمية من الفرع المرسل.');
+            flash('تم التحويل بين الفروع وخصم الكمية من الفرع المرسل وإضافتها للفرع المستلم فوراً.');
         }
         redirect('transfers_branch');
     }

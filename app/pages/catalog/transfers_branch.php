@@ -256,12 +256,6 @@ $statusTranslations = [
                                 <input type="hidden" name="transfer_id" value="<?= e($t['id']) ?>">
                                 <button class="btn small danger">حذف</button>
                             </form>
-                            <form method="post" class="inline" onsubmit="return confirm('هل تؤكد استلام هذه الشحنة وإضافتها لمخزون الفرع المستلم؟')">
-                                <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
-                                <input type="hidden" name="action" value="receive">
-                                <input type="hidden" name="transfer_id" value="<?= e($t['id']) ?>">
-                                <button class="btn small success">تأكيد الاستلام</button>
-                            </form>
                         <?php else: ?>
                             <span class="muted">-</span>
                         <?php endif; ?>

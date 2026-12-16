@@ -3086,7 +3086,7 @@ function delete_invoices_bulk(array $ids, int $userId): array
     ];
 }
 
-function create_transfer(array $data, int $userId): void
+function create_transfer(array $data, int $userId, bool $immediateReceive = false): void
 {
     $db = pdo();
     $db->beginTransaction();
@@ -3105,11 +3105,26 @@ function create_transfer(array $data, int $userId): void
         $transferDate = $data['transfer_date'] ? date('Y-m-d', strtotime($data['transfer_date'])) : date('Y-m-d');
         $senderName = trim((string) ($data['sender_name'] ?? '')) ?: null;
         $receiverName = trim((string) ($data['receiver_name'] ?? '')) ?: null;
-        $stmt = $db->prepare('INSERT INTO inventory_transfers (transfer_number, from_location_id, to_location_id, notes, sender_name, receiver_name, transfer_date, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-        $stmt->execute([$number, $from, $to, $data['notes'] ?: null, $senderName, $receiverName, $transferDate, $userId]);
+        $stmt = $db->prepare('INSERT INTO inventory_transfers (transfer_number, from_location_id, to_location_id, notes, sender_name, receiver_name, transfer_date, status, received_by, received_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        $stmt->execute([
+            $number,
+            $from,
+            $to,
+            $data['notes'] ?: null,
+            $senderName,
+            $receiverName,
+            $transferDate,
+            $immediateReceive ? 'received' : 'pending',
+            $immediateReceive ? $userId : null,
+            $immediateReceive ? date('Y-m-d H:i:s') : null,
+            $userId,
+        ]);
         $transferId = (int) $db->lastInsertId();
         foreach ($lineItems as $item) {
             move_inventory($db, $from, $item['product_id'], -1 * $item['quantity'], 'transfer_future', $userId, 'transfer', $transferId, 'خروج تحويل مخزون');
+            if ($immediateReceive) {
+                move_inventory($db, $to, $item['product_id'], $item['quantity'], 'transfer_future', $userId, 'transfer', $transferId, 'استلام تحويل مخزون فوري');
+            }
             $notes = !empty($item['notes']) ? (string)$item['notes'] : null;
             try {
                 $stmt = $db->prepare('INSERT INTO inventory_transfer_items (transfer_id, product_id, quantity, notes) VALUES (?, ?, ?, ?)');
@@ -3279,7 +3294,7 @@ function create_branch_transfer(array $data, int $userId): void
     if (!transfer_line_items($data)) {
         throw new RuntimeException('يجب إضافة صنف واحد على الأقل في التحويل.');
     }
-    create_transfer($data, $userId);
+    create_transfer($data, $userId, true);
 }
 
 function update_supply_transfer(array $data, int $userId): void
