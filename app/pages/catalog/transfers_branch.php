@@ -256,6 +256,13 @@ $statusTranslations = [
                                 <input type="hidden" name="transfer_id" value="<?= e($t['id']) ?>">
                                 <button class="btn small danger">حذف</button>
                             </form>
+                        <?php elseif ($t['status'] === 'received'): ?>
+                            <form method="post" class="inline" onsubmit="return confirm('هل تريد حذف/إلغاء هذا التحويل المستلم؟ سيتم خصم الكمية من الفرع المستلم وإعادتها للفرع المرسل.')">
+                                <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+                                <input type="hidden" name="action" value="cancel">
+                                <input type="hidden" name="transfer_id" value="<?= e($t['id']) ?>">
+                                <button class="btn small danger">حذف</button>
+                            </form>
                         <?php else: ?>
                             <span class="muted">-</span>
                         <?php endif; ?>

@@ -3217,17 +3217,22 @@ function cancel_transfer(int $transferId, int $userId, ?array $fromTypes = null,
         $stmt = $db->prepare('SELECT * FROM inventory_transfers WHERE id = ? FOR UPDATE');
         $stmt->execute([$transferId]);
         $transfer = $stmt->fetch();
-        if (!$transfer || $transfer['status'] !== 'pending') {
-            throw new RuntimeException('لا يمكن إلغاء هذا التحويل أو أنه غير متاح.');
+        if (!$transfer || $transfer['status'] === 'cancelled') {
+            throw new RuntimeException('لا يمكن إلغاء هذا التحويل أو أنه ملغي بالفعل.');
         }
         if ($fromTypes !== null && $toTypes !== null) {
             require_transfer_location_types($db, $transfer, $fromTypes, $toTypes);
         }
 
+        $wasReceived = ($transfer['status'] === 'received');
         $stmt = $db->prepare('SELECT * FROM inventory_transfer_items WHERE transfer_id = ?');
         $stmt->execute([$transferId]);
         foreach ($stmt->fetchAll() as $item) {
-            move_inventory($db, (int)$transfer['from_location_id'], (int)$item['product_id'], (float)$item['quantity'], 'transfer_adjust', $userId, 'transfer', $transferId, 'إلغاء تحويل مخزني - استرجاع كمية للمصدر');
+            $qty = (float) $item['quantity'];
+            if ($wasReceived) {
+                move_inventory($db, (int)$transfer['to_location_id'], (int)$item['product_id'], -1 * $qty, 'transfer_adjust', $userId, 'transfer', $transferId, 'إلغاء تحويل مستلم - خصم كمية من المستلم');
+            }
+            move_inventory($db, (int)$transfer['from_location_id'], (int)$item['product_id'], $qty, 'transfer_adjust', $userId, 'transfer', $transferId, 'إلغاء تحويل مخزني - استرجاع كمية للمصدر');
         }
 
         $stmt = $db->prepare('UPDATE inventory_transfers SET status = "cancelled" WHERE id = ?');
