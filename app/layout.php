@@ -232,7 +232,7 @@ function render_layout(string $route, array $user): void
                 </div>
                 <h2><?= e(__($routeLabel)) ?></h2>
             </div>
-            <div class="topbar-actions" style="display: flex; gap: 8px; align-items: center;">
+            <div class="topbar-actions">
                 <button type="button" class="btn-global-back" onclick="if (window.history.length > 1) { window.history.back(); } else { window.location.href = 'index.php?r=dashboard'; }" title="<?= e(__('رجوع للصفحة السابقة')) ?>" aria-label="<?= e(__('رجوع')) ?>">
                     <span class="back-icon" aria-hidden="true">↩️</span>
                     <span class="back-text"><?= e(__('رجوع')) ?></span>
@@ -242,13 +242,13 @@ function render_layout(string $route, array $user): void
                 <a class="quick-action primary" href="index.php?r=reports"><?= e(__('التقارير')) ?></a>
                 
                 <!-- Theme Toggle Button -->
-                <button class="quick-action" onclick="toggleTheme()" type="button" title="🌓 Toggle Theme" style="border: 0; cursor: pointer; font-size: 14px; padding: 6px 10px; display: inline-flex; align-items: center; justify-content: center; height: 32px; border-radius: 8px; background: rgba(0,0,0,0.05);">🌓</button>
+                <button class="quick-action theme-toggle-btn" onclick="toggleTheme()" type="button" title="🌓 Toggle Theme">🌓</button>
                 
                 <!-- Language Switcher Button -->
                 <?php if ($lang === 'en'): ?>
-                    <a class="quick-action" href="<?= e(lang_switch_url('ar')) ?>" style="font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 6px 10px; border-radius: 8px;">العربية</a>
+                    <a class="quick-action lang-switch-btn" href="<?= e(lang_switch_url('ar')) ?>">العربية</a>
                 <?php else: ?>
-                    <a class="quick-action" href="<?= e(lang_switch_url('en')) ?>" style="font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 6px 10px; border-radius: 8px;">English</a>
+                    <a class="quick-action lang-switch-btn" href="<?= e(lang_switch_url('en')) ?>">English</a>
                 <?php endif; ?>
             </div>
         </header>

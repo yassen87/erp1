@@ -368,8 +368,33 @@ html[dir="ltr"] .nav-section-panel a.active:before {
 
 .topbar-actions {
   display: flex;
-  gap: 5px;
+  gap: 8px;
+  align-items: center;
   flex-wrap: wrap;
+}
+
+.topbar-actions .theme-toggle-btn {
+  border: 1px solid var(--line);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 6px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+
+.topbar-actions .lang-switch-btn {
+  font-weight: 700;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 6px 10px;
+  border-radius: 8px;
 }
 
 .quick-action {
@@ -3499,5 +3524,294 @@ table {
 
   .nav-section.open .nav-section-panel {
     max-height: min(46vh, 340px);
+  }
+}
+
+/* =========================================================================
+   Global Mobile Responsive System (Desktop > 900px is 100% untouched)
+   ========================================================================= */
+@media (max-width: 900px) {
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .content {
+    width: 100%;
+    max-width: 100%;
+    margin-right: 0 !important;
+    margin-left: 0 !important;
+    padding: 58px 10px 28px;
+    overflow-x: hidden;
+  }
+
+  .page-shell {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .mobile-menu-button {
+    top: 10px;
+    height: 38px;
+    padding: 0 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  }
+
+  .topbar {
+    position: static;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px;
+    margin-bottom: 12px;
+    border-radius: 14px;
+    text-align: start;
+  }
+
+  .topbar h2 {
+    font-size: 16px;
+    margin-top: 2px;
+  }
+
+  .topbar-actions {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    width: 100%;
+    margin-top: 0;
+    align-items: stretch !important;
+  }
+
+  .topbar-actions .btn-global-back,
+  .topbar-actions .quick-action,
+  .topbar-actions .theme-toggle-btn,
+  .topbar-actions .lang-switch-btn {
+    width: 100%;
+    height: 36px;
+    min-width: 0;
+    padding: 0 6px;
+    font-size: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border-radius: 8px;
+    margin: 0;
+  }
+
+  .page-head {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: start;
+    padding: 14px;
+    gap: 10px;
+    border-radius: 14px;
+  }
+
+  .page-head h2 {
+    font-size: 18px;
+    line-height: 1.35;
+  }
+
+  .page-head p {
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+
+  .page-head > div:last-child:not(:first-child) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .page-head .btn {
+    flex: 1 1 auto;
+    min-height: 38px;
+    font-size: 13px;
+  }
+
+  .panel {
+    width: 100%;
+    max-width: 100%;
+    padding: 12px;
+    border-radius: 12px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .split,
+  .report-grid,
+  .pos-container {
+    grid-template-columns: 1fr !important;
+    gap: 12px;
+  }
+
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .toolbar .btn {
+    width: 100%;
+    min-width: 0;
+    min-height: 38px;
+  }
+
+  .segmented-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .segmented-tabs button {
+    flex: 1 1 140px;
+    min-height: 38px;
+    font-size: 12.5px;
+    white-space: normal;
+    line-height: 1.3;
+    padding: 6px 10px;
+  }
+
+  /* Touch-friendly inputs & prevent iOS auto-zoom */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+  select,
+  textarea,
+  .custom-select-trigger {
+    min-height: 40px;
+    font-size: 14px;
+    max-width: 100%;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  select {
+    padding-inline-end: 36px !important;
+    text-overflow: ellipsis;
+  }
+
+  html[dir="ltr"] select {
+    padding-inline-start: 11px !important;
+    padding-inline-end: 36px !important;
+  }
+
+  .modal-content,
+  .inventory-modal-content {
+    width: calc(100vw - 20px) !important;
+    max-width: 100% !important;
+    max-height: 90dvh;
+    overflow-y: auto;
+    padding: 16px !important;
+    border-radius: 14px !important;
+  }
+
+  .actions {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Collapse multi-column form grids & inline span-2 rules cleanly on phones */
+  .grid-form,
+  .product-filter-grid,
+  .product-create-grid,
+  .product-type-options,
+  [style*="grid-template-columns"][style*="auto-fit"],
+  [style*="grid-template-columns: 2fr"],
+  [style*="grid-template-columns:2fr"],
+  [style*="grid-template-columns: 1fr 1fr"],
+  [style*="grid-template-columns:1fr 1fr"],
+  [style*="grid-template-columns: repeat(2"],
+  [style*="grid-template-columns: repeat(3"],
+  [style*="grid-template-columns: repeat(4"] {
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+
+  [style*="grid-column: span"],
+  [style*="grid-column:span"] {
+    grid-column: span 1 !important;
+  }
+
+  /* Ensure compact input + action button rows (like barcode + generate) never crush */
+  label > div[style*="display: flex"],
+  label > div[style*="display:flex"] {
+    width: 100%;
+    align-items: stretch !important;
+  }
+
+  label > div[style*="display: flex"] > input,
+  label > div[style*="display:flex"] > input {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  label > div[style*="display: flex"] > button,
+  label > div[style*="display:flex"] > button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    min-height: 40px;
+  }
+
+  /* Keep KPI cards in a balanced 2-column grid */
+  .cards,
+  .kpi-row,
+  .stock-kpi-grid,
+  .waste-kpi-grid,
+  .detail-grid,
+  .totals-box {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  .cards .dashboard-card-link {
+    padding: 10px;
+  }
+
+  .cards .dashboard-card-link .card-icon {
+    width: 30px;
+    height: 30px;
+    font-size: 15px;
+    margin-bottom: 6px;
+  }
+
+  .table-pagination {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .table-pagination .pagination-group,
+  .table-pagination .pagination-nav {
+    justify-content: center;
+  }
+
+  /* Keep dashboard panel headers neat */
+  .dashboard-panel-head {
+    padding: 10px 12px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 480px) {
+  /* Override older 1-column topbar rule so 6 buttons form 2 symmetric rows of 3 */
+  .topbar-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 5px !important;
+  }
+
+  .cards .card-value,
+  .cards strong {
+    font-size: 15.5px;
   }
 }
