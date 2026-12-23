@@ -1626,8 +1626,8 @@ option.low-stock {
                         style="min-height: 50px; border-radius: 8px;"></textarea>
                 </label>
 
-                <label>اسم مقفل الفاتورة (اختياري)
-                    <input name="packer_name" id="packer_name_input" type="text" placeholder="اسم الشخص الذي جهز الفاتورة...">
+                <label>اسم البياع (اختياري)
+                    <input name="packer_name" id="packer_name_input" type="text" placeholder="اسم البياع...">
                 </label>
 
                 <label>اسم كاشير الفاتورة
@@ -6023,14 +6023,18 @@ document.addEventListener('DOMContentLoaded', function() {
 
 <!-- Modal Off Order -->
 <div id="off-order-modal" class="october-modal">
-    <div class="october-modal-card" style="max-width: 600px;">
+    <div class="october-modal-card" style="max-width: 680px;">
         <div class="october-modal-header">
             <h3 style="margin: 0; font-size: 16px; color: var(--gold-light); display: flex; align-items: center; gap: 8px;">
-                🔄 اختيار تركيبة مرتجعة (Off Order)
+                🔄 استدعاء مرتجع / تركيبات Off Order
             </h3>
             <button type="button" class="october-modal-close" onclick="closeOffOrderModal()">&times;</button>
         </div>
-        <div class="october-modal-body" style="flex-direction: column; align-items: stretch; padding: 16px; max-height: 70vh; overflow-y: auto; background: var(--surface);">
+        <div class="october-modal-body" style="flex-direction: column; align-items: stretch; padding: 16px; max-height: 75vh; overflow-y: auto; background: var(--surface); gap: 12px;">
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <input type="text" id="off-order-search-input" oninput="filterOffOrderList()" placeholder="🔍 ابحث برقم الفاتورة، اسم الزيت، الزجاجة، أو التاريخ..." style="flex:1; min-width:200px; padding:9px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface-soft); color:var(--text); font-family:inherit;">
+                <span id="off-order-count-badge" class="badge" style="white-space:nowrap;">0 تركيبة</span>
+            </div>
             <div id="off-order-list-container">
                 <div style="text-align: center; color: var(--muted); padding: 20px;">جاري التحميل...</div>
             </div>
@@ -6041,41 +6045,90 @@ document.addEventListener('DOMContentLoaded', function() {
 <script>
 window.offOrderDataCache = [];
 
+function escapeOffOrderHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function renderOffOrderList(items) {
+    const container = document.getElementById('off-order-list-container');
+    const badge = document.getElementById('off-order-count-badge');
+    if (badge) badge.textContent = items.length + ' تركيبة';
+    if (!container) return;
+
+    if (!items.length) {
+        container.innerHTML = '<div style="padding: 20px; text-align: center; color: var(--muted);">لا توجد تركيبات مرتجعة (Off Orders) مطابقة.</div>';
+        return;
+    }
+
+    let html = '<div style="display: grid; gap: 10px;">';
+    items.forEach(f => {
+        const components = Array.isArray(f.components) ? f.components : [];
+        const oils = components.filter(c => c.type === 'perfume_gram');
+        const totalGrams = oils.reduce((sum, c) => sum + (parseFloat(c.quantity) || 0), 0);
+        const bottle = components.find(c => c.type === 'bottle');
+        const bName = bottle ? bottle.name : 'بدون زجاجة';
+        const invDate = f.invoice_date ? String(f.invoice_date).split(' ')[0] : '';
+        const oilsHtml = oils.length
+            ? oils.map(o => `<span style="display:inline-flex; align-items:center; gap:4px; background:var(--surface-soft); border:1px solid var(--line); border-radius:6px; padding:2px 8px; font-size:11.5px;">💧 ${escapeOffOrderHtml(o.name)} <strong>(${parseFloat(o.quantity) || 0} جم)</strong></span>`).join(' ')
+            : '<span style="font-size:11.5px; color:var(--muted);">بدون زيوت مسجلة</span>';
+
+        html += `<div class="customer-inv-card" onclick="loadOffOrderIntoMixBuilder(${Number(f.id)})" style="cursor:pointer; display:flex; flex-direction:column; gap:8px; border:1.5px solid var(--gold); background:var(--surface); padding:12px; border-radius:10px; transition:0.2s;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap;">
+                <div>
+                    <strong style="color: var(--gold-dark); font-size: 14px;">تركيبة مرتجعة من فاتورة #${escapeOffOrderHtml(f.invoice_number)}</strong>
+                    <div style="font-size: 11.5px; color: var(--muted); margin-top: 3px;">🍾 ${escapeOffOrderHtml(bName)} &nbsp;|&nbsp; 💧 إجمالي ${totalGrams} جم زيت${invDate ? ' &nbsp;|&nbsp; 📅 ' + escapeOffOrderHtml(invDate) : ''}</div>
+                </div>
+                <div style="text-align: left;">
+                    <strong style="font-size: 16px; color: #16a34a; font-weight: 900;">${(parseFloat(f.line_total) || 0).toFixed(2)} ج.م</strong>
+                </div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">${oilsHtml}</div>
+            <div style="display:flex; justify-content:flex-end;">
+                <button type="button" class="btn small primary" onclick="event.stopPropagation(); loadOffOrderIntoMixBuilder(${Number(f.id)});">✏️ تحميل وتعديل التركيبة</button>
+            </div>
+        </div>`;
+    });
+    html += '</div>';
+    container.innerHTML = html;
+}
+
+function filterOffOrderList() {
+    const input = document.getElementById('off-order-search-input');
+    const q = (input ? input.value : '').trim().toLowerCase();
+    const all = Array.isArray(window.offOrderDataCache) ? window.offOrderDataCache : [];
+    if (!q) {
+        renderOffOrderList(all);
+        return;
+    }
+    const filtered = all.filter(f => {
+        const parts = [
+            f.invoice_number || '',
+            f.invoice_date || '',
+            f.customer_name || '',
+            ...(Array.isArray(f.components) ? f.components.map(c => c.name || '') : [])
+        ].join(' ').toLowerCase();
+        return parts.includes(q);
+    });
+    renderOffOrderList(filtered);
+}
+
 function openOffOrderModal() {
     document.getElementById('off-order-modal').classList.add('show');
+    const searchInput = document.getElementById('off-order-search-input');
+    if (searchInput) searchInput.value = '';
     document.getElementById('off-order-list-container').innerHTML = '<div style="text-align: center; color: var(--muted); padding: 20px;">جاري التحميل... ⏳</div>';
     
     fetch('index.php?r=api_get_off_orders')
     .then(res => res.json())
     .then(data => {
         if (!data.success) return alert(data.message || 'خطأ في تحميل المرتجعات');
-        
-        let html = '';
-        if (data.formulas.length === 0) {
-            html = '<div style="padding: 20px; text-align: center; color: var(--muted);">لا توجد تركيبات مرتجعة (Off Orders) حالياً في هذا الفرع.</div>';
-        } else {
-            html = '<div style="display: grid; gap: 10px;">';
-            data.formulas.forEach(f => {
-                const totalGrams = f.components.reduce((sum, c) => c.type === 'perfume_gram' ? sum + parseFloat(c.quantity) : sum, 0);
-                const bottle = f.components.find(c => c.type === 'bottle');
-                const bName = bottle ? bottle.name : 'بدون زجاجة';
-                
-                html += `<div class="customer-inv-card" onclick="loadOffOrderIntoMixBuilder(${f.id})" style="cursor:pointer; display: flex; justify-content: space-between; align-items: center; border: 1.5px solid var(--gold); background: var(--surface); padding: 12px; border-radius: 8px; transition: 0.2s;">
-                    <div>
-                        <strong style="color: var(--gold-dark); font-size: 14px;">تركيبة مرتجعة من فاتورة #${f.invoice_number}</strong>
-                        <div style="font-size: 11.5px; color: var(--muted); margin-top: 4px;">🍾 ${bName} &nbsp;|&nbsp; 💧 ${totalGrams} جرام زيت</div>
-                    </div>
-                    <div style="text-align: left;">
-                        <strong style="font-size: 16px; color: #16a34a; font-weight: 900;">${parseFloat(f.line_total).toFixed(2)} ج.م</strong>
-                        <div style="font-size: 10px; color: var(--muted); margin-top: 2px;">${f.invoice_date.split(' ')[0]}</div>
-                    </div>
-                </div>`;
-            });
-            html += '</div>';
-        }
-        
-        document.getElementById('off-order-list-container').innerHTML = html;
-        window.offOrderDataCache = data.formulas;
+        window.offOrderDataCache = Array.isArray(data.formulas) ? data.formulas : [];
+        renderOffOrderList(window.offOrderDataCache);
     })
     .catch(err => {
         document.getElementById('off-order-list-container').innerHTML = '<div style="color: red; text-align: center; padding: 20px;">فشل الاتصال بالخادم.</div>';
@@ -6087,10 +6140,15 @@ function loadOffOrderIntoMixBuilder(offOrderId) {
     if (!f) return;
     
     closeOffOrderModal();
+
+    if (typeof switchAddTab === 'function') {
+        switchAddTab('mix');
+    }
     
-    let bottle = f.components.find(c => c.type === 'bottle');
-    let oils = f.components.filter(c => c.type === 'perfume_gram');
-    let totalPrice = parseFloat(f.line_total);
+    const components = Array.isArray(f.components) ? f.components : [];
+    let bottle = components.find(c => c.type === 'bottle');
+    let oils = components.filter(c => c.type === 'perfume_gram');
+    let totalPrice = parseFloat(f.line_total) || 0;
 
     // 1. Set Bottle
     const mixBottleSelect = document.getElementById('mix_bottle_id');
@@ -6106,6 +6164,16 @@ function loadOffOrderIntoMixBuilder(offOrderId) {
         const rows = container.querySelectorAll('.mix-perfume-row');
         for (let i = 1; i < rows.length; i++) rows[i].remove();
         
+        if (oils.length === 0 && rows[0]) {
+            const select = rows[0].querySelector('select[name="mix_perfume_id[]"]');
+            const input = rows[0].querySelector('input[name="mix_grams[]"]');
+            if (select) {
+                select.value = '';
+                if (typeof refreshSearchableSelect === 'function') refreshSearchableSelect(select);
+            }
+            if (input) input.value = '';
+        }
+
         oils.forEach((oil, index) => {
             let row;
             if (index === 0) {
@@ -6128,6 +6196,7 @@ function loadOffOrderIntoMixBuilder(offOrderId) {
                 }
             }
         });
+        container.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
     // 3. Set Price

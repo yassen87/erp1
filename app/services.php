@@ -6312,7 +6312,11 @@ function search_invoices(array $filters): array
         $params[] = $filters['payment_method'];
     }
 
-    if (!empty($filters['location_id'])) {
+    $userLocationId = current_user_location_id();
+    if ($userLocationId !== null) {
+        $sql .= ' AND i.location_id = ?';
+        $params[] = $userLocationId;
+    } elseif (!empty($filters['location_id'])) {
         $sql .= ' AND i.location_id = ?';
         $params[] = (int) $filters['location_id'];
     }
@@ -6343,12 +6347,6 @@ function search_invoices(array $filters): array
         $params[] = $q;
         $params[] = $q;
         $params[] = $q;
-    }
-
-    $userLocationId = current_user_location_id();
-    if ($userLocationId !== null) {
-        $sql .= ' AND i.location_id = ?';
-        $params[] = $userLocationId;
     }
 
     $sql .= ' ORDER BY i.created_at DESC, i.id DESC LIMIT 200';

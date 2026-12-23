@@ -117,6 +117,12 @@ $renderPerfumeOptions = static function (array $perfumeProducts, ?int $selectedI
                         <span class="badge" id="selected-perfume-count" style="min-width:80px; text-align:center;">0 <?= __('محدد') ?></span>
                     </div>
                 </div>
+                <div class="quality-quick-filters" id="quality-quick-filters" style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+                    <button type="button" class="btn small secondary quality-filter-btn active" data-grade=""><?= __('الكل') ?></button>
+                    <?php foreach (array_filter(quality_grade_labels(), fn($k) => $k !== '', ARRAY_FILTER_USE_KEY) as $qv => $ql): ?>
+                        <button type="button" class="btn small secondary quality-filter-btn" data-grade="<?= e($qv) ?>"><?= e($ql) ?></button>
+                    <?php endforeach; ?>
+                </div>
 
                 <div class="perfume-checklist" id="perfume-checklist">
                     <?php 
@@ -289,6 +295,12 @@ $renderPerfumeOptions = static function (array $perfumeProducts, ?int $selectedI
                         <button type="button" class="btn small" id="deselect-all-perfumes"><?= __('إلغاء الكل') ?></button>
                         <span class="badge" id="selected-perfume-count" style="min-width:80px; text-align:center;">0 <?= __('محدد') ?></span>
                     </div>
+                </div>
+                <div class="quality-quick-filters" id="quality-quick-filters" style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+                    <button type="button" class="btn small secondary quality-filter-btn <?= empty($editQualityGrade) ? 'active' : '' ?>" data-grade=""><?= __('الكل') ?></button>
+                    <?php foreach (array_filter(quality_grade_labels(), fn($k) => $k !== '', ARRAY_FILTER_USE_KEY) as $qv => $ql): ?>
+                        <button type="button" class="btn small secondary quality-filter-btn <?= ($editQualityGrade === $qv) ? 'active' : '' ?>" data-grade="<?= e($qv) ?>"><?= e($ql) ?></button>
+                    <?php endforeach; ?>
                 </div>
 
                 <div class="perfume-checklist" id="perfume-checklist">
@@ -971,10 +983,24 @@ document.addEventListener('DOMContentLoaded', () => {
             countBadge.style.color      = n > 0 ? '#fff' : '';
         };
 
+        const quickFilterBtns = Array.from(document.querySelectorAll('.quality-filter-btn'));
+        const selectElInit = document.getElementById('quality-grade-select');
+        const hiddenElInit = document.getElementsByName('quality_grade')[0];
+        let activeQuickGrade = selectElInit ? selectElInit.value : (hiddenElInit ? hiddenElInit.value : '');
+
+        const syncQuickFilterButtons = (grade) => {
+            quickFilterBtns.forEach(btn => {
+                const isActive = (btn.dataset.grade || '') === (grade || '');
+                btn.classList.toggle('active', isActive);
+                btn.classList.toggle('primary', isActive);
+                btn.classList.toggle('secondary', !isActive);
+            });
+        };
+
         const applyFilters = () => {
             const selectEl = document.getElementById('quality-grade-select');
             const hiddenEl = document.getElementsByName('quality_grade')[0];
-            const selectedQuality = selectEl ? selectEl.value : (hiddenEl ? hiddenEl.value : '');
+            const selectedQuality = activeQuickGrade || (selectEl && !selectEl.disabled ? selectEl.value : '') || (!quickFilterBtns.length && hiddenEl ? hiddenEl.value : '');
             const selectedQualities = selectedQuality ? [selectedQuality] : [];
             
             const s = (searchInput ? searchInput.value.trim().toLowerCase() : '');
@@ -1003,6 +1029,18 @@ document.addEventListener('DOMContentLoaded', () => {
             updateCount();
         };
 
+        quickFilterBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const grade = btn.dataset.grade || '';
+                activeQuickGrade = grade;
+                if (qualitySelect && !qualitySelect.disabled && grade) {
+                    qualitySelect.value = grade;
+                }
+                syncQuickFilterButtons(grade);
+                applyFilters();
+            });
+        });
+
         // Sync chip checked state styling
         checklistWrap.addEventListener('change', e => {
             if (!e.target.classList.contains('perfume-checkbox')) return;
@@ -1012,6 +1050,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (qualitySelect) {
             qualitySelect.addEventListener('change', () => {
+                activeQuickGrade = qualitySelect.value || '';
+                syncQuickFilterButtons(activeQuickGrade);
                 // Uncheck hidden chips when quality changes
                 allChips().forEach(chip => {
                     if (chip.hidden) {
@@ -1022,6 +1062,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 applyFilters();
             });
         }
+        syncQuickFilterButtons(activeQuickGrade);
         if (searchInput) searchInput.addEventListener('input', applyFilters);
 
         selectAllBtn && selectAllBtn.addEventListener('click', () => {

@@ -68,13 +68,16 @@ $perfumes = array_values(array_filter($allOfferCatalog, fn($p) => $p['type'] ===
 
         <!-- أداة إضافة منتج جاهز -->
         <div id="add-direct-item-box" style="background: var(--surface-soft, rgba(0,0,0,0.02)); border: 1.5px dashed var(--line); border-radius: 10px; padding: 15px; margin-bottom: 20px;">
+            <div style="margin-bottom: 10px;">
+                <input type="text" id="direct-product-search" placeholder="🔍 ابحث بالاسم أو امسح الباركود لإضافة منتج..." autocomplete="off" style="width: 100%;" oninput="filterOfferDirectProducts()" onkeydown="handleOfferDirectSearchKey(event)">
+            </div>
             <div style="display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 10px; align-items: end;">
                 <label>اختر المنتج الجاهز
                     <select id="direct-product-select">
                         <option value="">-- اختر صنف جاهز --</option>
                         <?php foreach ($directProducts as $p): ?>
-                            <option value="<?= e($p['id']) ?>" data-name="<?= e($p['name']) ?>" data-price="<?= e($p['sale_price']) ?>">
-                                <?= e($p['name']) ?> (<?= money($p['sale_price']) ?>)
+                            <option value="<?= e($p['id']) ?>" data-name="<?= e($p['name']) ?>" data-price="<?= e($p['sale_price']) ?>" data-barcode="<?= e($p['barcode'] ?? '') ?>" data-sku="<?= e($p['sku'] ?? '') ?>">
+                                <?= e($p['name']) ?><?= !empty($p['barcode']) ? ' [' . e($p['barcode']) . ']' : '' ?> (<?= money($p['sale_price']) ?>)
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -268,10 +271,66 @@ function switchItemTab(tab) {
     }
 }
 
+// البحث عن منتج مباشر بالاسم أو الباركود
+function filterOfferDirectProducts() {
+    const input = document.getElementById('direct-product-search');
+    const sel = document.getElementById('direct-product-select');
+    if (!input || !sel) return;
+
+    const q = input.value.trim().toLowerCase();
+    let firstMatchValue = '';
+    let exactBarcodeValue = '';
+    let matchCount = 0;
+
+    Array.from(sel.options).forEach((opt, idx) => {
+        if (idx === 0) {
+            opt.hidden = false;
+            return;
+        }
+        const name = (opt.getAttribute('data-name') || opt.textContent || '').toLowerCase();
+        const barcode = (opt.getAttribute('data-barcode') || '').toLowerCase();
+        const sku = (opt.getAttribute('data-sku') || '').toLowerCase();
+        const matched = !q || name.includes(q) || barcode.includes(q) || sku.includes(q);
+        opt.hidden = !matched;
+        if (matched) {
+            matchCount++;
+            if (!firstMatchValue) firstMatchValue = opt.value;
+            if (q && (barcode === q || sku === q)) exactBarcodeValue = opt.value;
+        }
+    });
+
+    if (exactBarcodeValue) {
+        sel.value = exactBarcodeValue;
+        sel.dispatchEvent(new Event('change'));
+    } else if (q && matchCount === 1 && firstMatchValue) {
+        sel.value = firstMatchValue;
+        sel.dispatchEvent(new Event('change'));
+    } else if (!q) {
+        sel.value = '';
+        sel.dispatchEvent(new Event('change'));
+    }
+}
+
+function handleOfferDirectSearchKey(event) {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    filterOfferDirectProducts();
+    const sel = document.getElementById('direct-product-select');
+    if (sel && sel.value) {
+        addDirectProductToOffer();
+        const input = document.getElementById('direct-product-search');
+        if (input) {
+            input.value = '';
+            filterOfferDirectProducts();
+            input.focus();
+        }
+    }
+}
+
 // تحديث سعر المنتج المباشر عند اختياره
 document.getElementById('direct-product-select').addEventListener('change', function() {
     const opt = this.options[this.selectedIndex];
-    const price = parseFloat(opt.getAttribute('data-price')) || 0;
+    const price = opt ? (parseFloat(opt.getAttribute('data-price')) || 0) : 0;
     document.getElementById('direct-product-price').value = price > 0 ? price.toFixed(2) + ' ج.م' : '0.00 ج.م';
 });
 
