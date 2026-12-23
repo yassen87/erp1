@@ -28,10 +28,32 @@ function wa_bot_parse_whitelist(string $raw): array
     return array_values($out);
 }
 
+function wa_bot_ensure_tables(): void
+{
+    static $ensured = false;
+    if ($ensured) {
+        return;
+    }
+    $ensured = true;
+    $db = pdo();
+    $stmts = [
+        "CREATE TABLE IF NOT EXISTS whatsapp_bot_catalog (id INT AUTO_INCREMENT PRIMARY KEY, source_type ENUM('product','recipe','custom') NOT NULL DEFAULT 'custom', source_id INT NULL, name VARCHAR(180) NOT NULL, size_label VARCHAR(60) NULL, price DECIMAL(12,2) NOT NULL DEFAULT 0.00, family VARCHAR(40) NOT NULL DEFAULT 'french', gender ENUM('unisex','men','women') NOT NULL DEFAULT 'unisex', mood_season VARCHAR(80) NULL, notes_keywords TEXT NULL, description TEXT NULL, is_active TINYINT(1) NOT NULL DEFAULT 1, sort_order INT NOT NULL DEFAULT 0, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, INDEX idx_wa_cat_active (is_active, sort_order)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS whatsapp_bot_pending_orders (id INT AUTO_INCREMENT PRIMARY KEY, order_code VARCHAR(40) UNIQUE NOT NULL, customer_phone VARCHAR(40) NOT NULL, customer_name VARCHAR(160) NOT NULL, extra_phones VARCHAR(160) NULL, address_details TEXT NOT NULL, catalog_item_id INT NULL, item_name VARCHAR(200) NOT NULL, item_size VARCHAR(60) NULL, quantity INT NOT NULL DEFAULT 1, unit_price DECIMAL(12,2) NOT NULL DEFAULT 0.00, total_price DECIMAL(12,2) NOT NULL DEFAULT 0.00, notes TEXT NULL, status ENUM('pending','confirmed','preparing','shipped','delivered','cancelled') NOT NULL DEFAULT 'pending', source_channel VARCHAR(40) NOT NULL DEFAULT 'whatsapp_bot', payment_info_sent TEXT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, INDEX idx_wa_order_phone (customer_phone), INDEX idx_wa_order_status (status)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS whatsapp_bot_handoffs (id INT AUTO_INCREMENT PRIMARY KEY, customer_phone VARCHAR(40) NOT NULL, customer_name VARCHAR(160) NULL, last_message TEXT NULL, status ENUM('open','resolved') NOT NULL DEFAULT 'open', resolved_by INT NULL, resolved_at DATETIME NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX idx_wa_handoff_status (status, created_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ];
+    foreach ($stmts as $sql) {
+        try {
+            $db->exec($sql);
+        } catch (Throwable $e) {
+            error_log('[WA-BOT] Table ensure failed: ' . $e->getMessage());
+        }
+    }
+}
+
 function wa_bot_get_setting(string $key, string $default = ''): string
 {
     try {
-        $stmt = pdo()->prepare('SELECT setting_value FROM settings WHERE setting_key = ? LIMIT 1');
+        $stmt = pdo()->prepare('SELECT setting_value FROM app_settings WHERE setting_key = ? LIMIT 1');
         $stmt->execute([$key]);
         $val = $stmt->fetchColumn();
         return $val === false ? $default : (string)$val;
@@ -43,7 +65,7 @@ function wa_bot_get_setting(string $key, string $default = ''): string
 function wa_bot_save_setting(string $key, string $value): void
 {
     $stmt = pdo()->prepare(
-        'INSERT INTO settings (setting_key, setting_value) VALUES (?, ?)
+        'INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?)
          ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)'
     );
     $stmt->execute([$key, $value]);
@@ -140,16 +162,23 @@ function wa_bot_status_labels(): array
 
 function wa_bot_list_catalog(bool $onlyActive = false): array
 {
+    wa_bot_ensure_tables();
     $sql = 'SELECT * FROM whatsapp_bot_catalog';
     if ($onlyActive) {
         $sql .= ' WHERE is_active = 1';
     }
     $sql .= ' ORDER BY sort_order ASC, id DESC';
-    return pdo()->query($sql)->fetchAll() ?: [];
+    try {
+        return pdo()->query($sql)->fetchAll() ?: [];
+    } catch (Throwable $e) {
+        error_log('[WA-BOT] list_catalog failed: ' . $e->getMessage());
+        return [];
+    }
 }
 
 function wa_bot_save_catalog_item(array $data): int
 {
+    wa_bot_ensure_tables();
     $id = (int)($data['id'] ?? 0);
     $sourceType = in_array(($data['source_type'] ?? ''), ['product', 'recipe', 'custom'], true)
         ? (string)$data['source_type']
@@ -305,6 +334,7 @@ function wa_bot_recommend(array $prefs): array
 
 function wa_bot_create_pending_order(array $data): array
 {
+    wa_bot_ensure_tables();
     $phone = wa_bot_normalize_phone((string)($data['customer_phone'] ?? ''));
     $name = trim((string)($data['customer_name'] ?? ''));
     $extraPhones = trim((string)($data['extra_phones'] ?? ''));
@@ -365,6 +395,7 @@ function wa_bot_create_pending_order(array $data): array
 
 function wa_bot_list_pending_orders(string $statusFilter = ''): array
 {
+    wa_bot_ensure_tables();
     $sql = 'SELECT * FROM whatsapp_bot_pending_orders';
     $params = [];
     if ($statusFilter !== '' && array_key_exists($statusFilter, wa_bot_status_labels())) {
@@ -372,9 +403,14 @@ function wa_bot_list_pending_orders(string $statusFilter = ''): array
         $params[] = $statusFilter;
     }
     $sql .= ' ORDER BY id DESC LIMIT 200';
-    $stmt = pdo()->prepare($sql);
-    $stmt->execute($params);
-    return $stmt->fetchAll() ?: [];
+    try {
+        $stmt = pdo()->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll() ?: [];
+    } catch (Throwable $e) {
+        error_log('[WA-BOT] list_pending_orders failed: ' . $e->getMessage());
+        return [];
+    }
 }
 
 function wa_bot_update_order_status(int $id, string $status): void
@@ -394,6 +430,7 @@ function wa_bot_delete_order(int $id): void
 
 function wa_bot_create_handoff(string $phone, string $name = '', string $lastMessage = ''): int
 {
+    wa_bot_ensure_tables();
     $norm = wa_bot_normalize_phone($phone);
     $stmt = pdo()->prepare(
         'INSERT INTO whatsapp_bot_handoffs (customer_phone, customer_name, last_message, status)
@@ -405,7 +442,13 @@ function wa_bot_create_handoff(string $phone, string $name = '', string $lastMes
 
 function wa_bot_list_handoffs(): array
 {
-    return pdo()->query('SELECT * FROM whatsapp_bot_handoffs ORDER BY status ASC, id DESC LIMIT 100')->fetchAll() ?: [];
+    wa_bot_ensure_tables();
+    try {
+        return pdo()->query('SELECT * FROM whatsapp_bot_handoffs ORDER BY status ASC, id DESC LIMIT 100')->fetchAll() ?: [];
+    } catch (Throwable $e) {
+        error_log('[WA-BOT] list_handoffs failed: ' . $e->getMessage());
+        return [];
+    }
 }
 
 function wa_bot_resolve_handoff(int $id, int $userId): void
@@ -416,6 +459,7 @@ function wa_bot_resolve_handoff(int $id, int $userId): void
 
 function wa_bot_track_by_phone(string $phone): array
 {
+    wa_bot_ensure_tables();
     $norm = wa_bot_normalize_phone($phone);
     if ($norm === '') {
         return ['pending_orders' => [], 'shipping_orders' => []];
