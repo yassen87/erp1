@@ -587,11 +587,12 @@ table.cart-table td:last-child  { border-radius: 10px 0 0 10px; }
     background: var(--gold-soft);
     border: 1.5px dashed var(--gold);
     border-radius: 12px;
-    padding: 14px;
+    padding: 12px;
     margin-top: 10px;
     display: none;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    box-sizing: border-box;
 }
 
 #split-payment-container label {
@@ -600,18 +601,38 @@ table.cart-table td:last-child  { border-radius: 10px 0 0 10px; }
     color: var(--gold-dark);
     display: flex;
     flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+#split-payment-container .split-payment-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
     gap: 4px;
-    text-transform: uppercase;
+    line-height: 1.35;
+}
+
+#split-payment-container .split-remainder-btn {
+    color: var(--primary);
+    cursor: pointer;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-decoration: underline;
+    white-space: nowrap;
 }
 
 #split-payment-container input {
     background: var(--surface) !important;
     border: 2px solid rgba(201, 168, 76, 0.35) !important;
-    padding: 9px 12px !important;
+    padding: 9px 10px !important;
     border-radius: 8px !important;
     font-size: 14px !important;
     font-weight: 800 !important;
     text-align: center;
+    width: 100% !important;
+    box-sizing: border-box;
 }
 
 #split-payment-container input:focus {
@@ -1671,14 +1692,18 @@ option.low-stock {
 
                 <!-- Split Payment Fields Container -->
                 <div id="split-payment-container">
-                    <label style="position: relative;">
-                        <span>المبلغ كاش (ج.م)</span>
-                        <span onclick="fillRemainder('cash')" style="position: absolute; left: 0; top: 0; color: var(--primary); cursor: pointer; font-size: 10px; font-weight: 700; text-decoration: underline;">⚡ باقي الحساب</span>
+                    <label>
+                        <div class="split-payment-head">
+                            <span>المبلغ كاش (ج.م)</span>
+                            <span class="split-remainder-btn" onclick="fillRemainder('cash')">⚡ باقي الحساب</span>
+                        </div>
                         <input name="paid_cash" id="paid_cash_input" type="number" step="1" min="0" placeholder="0" oninput="recalculateTotals()">
                     </label>
-                    <label style="position: relative;">
-                        <span id="secondary_payment_label">المبلغ إنستا باي (ج.م)</span>
-                        <span onclick="fillRemainder('secondary')" style="position: absolute; left: 0; top: 0; color: var(--primary); cursor: pointer; font-size: 10px; font-weight: 700; text-decoration: underline;">⚡ باقي الحساب</span>
+                    <label>
+                        <div class="split-payment-head">
+                            <span id="secondary_payment_label">المبلغ إنستا باي (ج.م)</span>
+                            <span class="split-remainder-btn" onclick="fillRemainder('secondary')">⚡ باقي الحساب</span>
+                        </div>
                         <input name="paid_secondary" id="paid_secondary_input" type="number" step="1" min="0" placeholder="0" oninput="recalculateTotals()">
                     </label>
                 </div>
