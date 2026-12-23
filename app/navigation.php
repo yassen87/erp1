@@ -60,6 +60,7 @@ function nav_sections(): array
                 ['route' => 'customer_todo', 'label' => 'قائمة مهام ومتابعة العملاء 📋'],
                 ['route' => 'customers_debts', 'label' => 'الديون المفتوحة'],
                 ['route' => 'call_center', 'label' => 'الكول سنتر'],
+                ['route' => 'whatsapp_bot', 'label' => 'بوت واتساب الكول سنتر 🤖'],
                 ['route' => 'customer_birthdays', 'label' => 'أعياد ميلاد العملاء 🎂'],
                 ['route' => 'customer_surveys', 'label' => 'استبيان وتقييم الخدمة ⭐'],
                 ['route' => 'customer_view', 'label' => 'ملف العميل', 'hidden' => true],

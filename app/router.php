@@ -488,6 +488,61 @@ function handle_ajax_requests(string $route): void
         exit;
     }
 
+    if (str_starts_with($route, 'api_wa_bot_')) {
+        header('Content-Type: application/json; charset=utf-8');
+        $providedToken = (string)($_GET['token'] ?? $_SERVER['HTTP_X_WA_BOT_TOKEN'] ?? '');
+        if (!wa_bot_verify_token($providedToken)) {
+            http_response_code(401);
+            echo json_encode(['success' => false, 'error' => 'Unauthorized token']);
+            exit;
+        }
+        try {
+            if ($route === 'api_wa_bot_config') {
+                $cfg = wa_bot_config();
+                unset($cfg['api_token']);
+                echo json_encode(['success' => true, 'config' => $cfg]);
+                exit;
+            }
+            if ($route === 'api_wa_bot_catalog') {
+                echo json_encode(['success' => true, 'items' => wa_bot_list_catalog(true)]);
+                exit;
+            }
+            if ($route === 'api_wa_bot_recommend') {
+                $body = json_decode(file_get_contents('php://input') ?: '{}', true) ?: [];
+                $recs = wa_bot_recommend($body);
+                echo json_encode(['success' => true, 'items' => $recs]);
+                exit;
+            }
+            if ($route === 'api_wa_bot_track') {
+                $phone = (string)($_GET['phone'] ?? '');
+                echo json_encode(['success' => true, 'data' => wa_bot_track_by_phone($phone)]);
+                exit;
+            }
+            if ($route === 'api_wa_bot_create_order') {
+                $body = json_decode(file_get_contents('php://input') ?: '{}', true) ?: [];
+                $order = wa_bot_create_pending_order($body);
+                echo json_encode(['success' => true, 'order' => $order]);
+                exit;
+            }
+            if ($route === 'api_wa_bot_handoff') {
+                $body = json_decode(file_get_contents('php://input') ?: '{}', true) ?: [];
+                $id = wa_bot_create_handoff(
+                    (string)($body['phone'] ?? ''),
+                    (string)($body['name'] ?? ''),
+                    (string)($body['last_message'] ?? '')
+                );
+                echo json_encode(['success' => true, 'id' => $id]);
+                exit;
+            }
+            http_response_code(404);
+            echo json_encode(['success' => false, 'error' => 'Unknown bot endpoint']);
+        } catch (Throwable $e) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+        }
+        exit;
+    }
+
     if ($route === 'api_shipping_scan') {
         require_login();
         header('Content-Type: application/json; charset=utf-8');
@@ -1356,6 +1411,65 @@ function handle_post(string $route, array $user): void
             flash('تم إضافة العميل.');
         }
         redirect('customers');
+    }
+
+    if ($route === 'whatsapp_bot' && has_permission('customers_view')) {
+        $action = post_string('action');
+        if ($action === 'save_config') {
+            wa_bot_save_config([
+                'enabled' => post_string('enabled') === '1',
+                'test_mode' => post_string('test_mode') === '1',
+                'typing_enabled' => post_string('typing_enabled') === '1',
+                'delay_seconds' => post_string('delay_seconds', '30'),
+                'whitelist_phones' => post_string('whitelist_phones'),
+                'welcome_message' => post_string('welcome_message'),
+                'payment_numbers' => post_string('payment_numbers'),
+            ]);
+            flash('تم حفظ إعدادات بوت الواتساب بنجاح.');
+            redirect('whatsapp_bot&tab=settings');
+        } elseif ($action === 'regen_token') {
+            wa_bot_regenerate_token();
+            flash('تم تجديد مفتاح الربط (Token) — تأكد من تحديثه في whatsapp-service.');
+            redirect('whatsapp_bot&tab=settings');
+        } elseif ($action === 'save_catalog') {
+            wa_bot_save_catalog_item([
+                'id' => (int)post_string('id'),
+                'source_type' => post_string('source_type', 'custom'),
+                'source_id' => post_string('source_id'),
+                'name' => post_string('name'),
+                'size_label' => post_string('size_label'),
+                'price' => post_string('price'),
+                'family' => post_string('family', 'french'),
+                'gender' => post_string('gender', 'unisex'),
+                'mood_season' => post_string('mood_season'),
+                'notes_keywords' => post_string('notes_keywords'),
+                'description' => post_string('description'),
+                'is_active' => post_string('is_active', '1') === '1',
+                'sort_order' => (int)post_string('sort_order', '0'),
+            ]);
+            flash('تم حفظ العنصر في كتالوج البوت بنجاح.');
+            redirect('whatsapp_bot&tab=catalog');
+        } elseif ($action === 'toggle_catalog') {
+            wa_bot_toggle_catalog_item((int)post_string('id'));
+            flash('تم تحديث حالة ظهور العنصر في البوت.');
+            redirect('whatsapp_bot&tab=catalog');
+        } elseif ($action === 'delete_catalog') {
+            wa_bot_delete_catalog_item((int)post_string('id'));
+            flash('تم حذف العنصر من كتالوج البوت.');
+            redirect('whatsapp_bot&tab=catalog');
+        } elseif ($action === 'update_order_status') {
+            wa_bot_update_order_status((int)post_string('id'), post_string('status', 'pending'));
+            flash('تم تحديث حالة الطلب المعلق بنجاح.');
+            redirect('whatsapp_bot&tab=orders');
+        } elseif ($action === 'delete_order') {
+            wa_bot_delete_order((int)post_string('id'));
+            flash('تم حذف الطلب المعلق.');
+            redirect('whatsapp_bot&tab=orders');
+        } elseif ($action === 'resolve_handoff') {
+            wa_bot_resolve_handoff((int)post_string('id'), (int)$user['id']);
+            flash('تم إغلاق طلب التواصل مع خدمة العملاء.');
+            redirect('whatsapp_bot&tab=handoffs');
+        }
     }
 
     if ($route === 'customer_todo' && has_permission('customers_view')) {

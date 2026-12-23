@@ -70,6 +70,7 @@ function has_permission(string $permission): bool
         'customer_todo'           => 'customers_view',
         'customers_debts'         => 'customers_view',
         'call_center'             => 'customers_view',
+        'whatsapp_bot'            => 'customers_view',
         'customer_birthdays'      => 'customers_view',
         'customer_surveys'        => 'customers_view',
         'users'                   => 'users_view',

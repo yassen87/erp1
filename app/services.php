@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/whatsapp_bot_service.php';
 
 function all_locations(?array $types = null): array
 {
