@@ -27,7 +27,6 @@ function nav_sections(): array
                 ['route' => 'products',               'label' => 'المنتجات'],
                 ['route' => 'product_create',          'label' => 'إضافة منتج'],
                 ['route' => 'product_edit',            'label' => 'تعديل منتج', 'hidden' => true],
-                ['route' => 'recipes',                 'label' => 'التركيبات'],
                 ['route' => 'offers',                  'label' => 'العروض والباكدجات 🎁'],
                 ['route' => 'offer_create',            'label' => 'إضافة عرض'],
                 ['route' => 'offer_edit',              'label' => 'تعديل عرض', 'hidden' => true],

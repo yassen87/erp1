@@ -4,6 +4,12 @@ if (!$invoice) {
     echo '<section class="page-head"><h2>الفاتورة غير موجودة</h2><p>لم يتم العثور على الفاتورة المطلوبة.</p></section>';
     return;
 }
+try {
+    require_location_access((int) $invoice['location_id']);
+} catch (Throwable $e) {
+    echo '<section class="page-head"><h2>غير مصرح لك</h2><p>' . e($e->getMessage()) . '</p></section>';
+    return;
+}
 $lines = invoice_lines_rows((int) $invoice['id']);
 $payments = invoice_payments_rows((int) $invoice['id']);
 $componentsByLine = invoice_components_by_lines(array_map(static fn ($l) => (int) $l['id'], $lines));

@@ -376,6 +376,16 @@ function render_layout(string $route, array $user): void
         setTimeout(() => checkSystemUpdates(true), 2500);
         setInterval(() => checkSystemUpdates(false), 120000);
         window.addEventListener('focus', () => checkSystemUpdates(false));
+
+        // إبقاء الجلسة نشطة طالما التبويب مفتوح (كل 10 دقائق بدون تحميل قاعدة البيانات)
+        function keepSessionAlive() {
+            if (!navigator.onLine) return;
+            fetch('index.php?r=api_session_keepalive', { credentials: 'same-origin', cache: 'no-store' }).catch(() => {});
+        }
+        setInterval(keepSessionAlive, 600000);
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) keepSessionAlive();
+        });
     </script>
 
     <!-- Modal نافذة التنبيه الفوري بالتحديث الجديد لجميع الأجهزة -->

@@ -56,15 +56,23 @@ if ($view === 'add') {
     $invoiceLines    = [];
     $selectedInvoice = null;
     if ($filterInvId) {
-        $stmt = $db->prepare("SELECT i.id, i.invoice_number, i.total, i.created_at, l.name AS location_name, c.name AS customer_name
+        $invLookupSql = "SELECT i.id, i.invoice_number, i.total, i.created_at, i.location_id, l.name AS location_name, c.name AS customer_name
                               FROM invoices i JOIN locations l ON l.id=i.location_id LEFT JOIN customers c ON c.id=i.customer_id
-                              WHERE i.id = ?");
-        $stmt->execute([$filterInvId]);
+                              WHERE i.id = ?";
+        $invLookupParams = [$filterInvId];
+        if ($userLocationId !== null) {
+            $invLookupSql .= " AND i.location_id = ?";
+            $invLookupParams[] = $userLocationId;
+        }
+        $stmt = $db->prepare($invLookupSql);
+        $stmt->execute($invLookupParams);
         $selectedInvoice = $stmt->fetch();
 
-        $stmt = $db->prepare("SELECT il.id, il.description, il.quantity, il.unit_price, il.discount_amount, il.line_total, il.line_type FROM invoice_lines il WHERE il.invoice_id = ? ORDER BY il.id");
-        $stmt->execute([$filterInvId]);
-        $invoiceLines = $stmt->fetchAll();
+        if ($selectedInvoice) {
+            $stmt = $db->prepare("SELECT il.id, il.description, il.quantity, il.unit_price, il.discount_amount, il.line_total, il.line_type FROM invoice_lines il WHERE il.invoice_id = ? ORDER BY il.id");
+            $stmt->execute([$filterInvId]);
+            $invoiceLines = $stmt->fetchAll();
+        }
     }
 
 } else {

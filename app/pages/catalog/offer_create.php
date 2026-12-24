@@ -67,10 +67,7 @@ $perfumes = array_values(array_filter($allOfferCatalog, fn($p) => $p['type'] ===
         </div>
 
         <!-- أداة إضافة منتج جاهز -->
-        <div id="add-direct-item-box" style="background: var(--surface-soft, rgba(0,0,0,0.02)); border: 1.5px dashed var(--line); border-radius: 10px; padding: 15px; margin-bottom: 20px;">
-            <div style="margin-bottom: 10px;">
-                <input type="text" id="direct-product-search" placeholder="🔍 ابحث بالاسم أو امسح الباركود لإضافة منتج..." autocomplete="off" style="width: 100%;" oninput="filterOfferDirectProducts()" onkeydown="handleOfferDirectSearchKey(event)">
-            </div>
+        <div id="add-direct-item-box" style="position: relative; z-index: 50; background: var(--surface-soft, rgba(0,0,0,0.02)); border: 1.5px dashed var(--line); border-radius: 10px; padding: 15px; margin-bottom: 20px;">
             <div style="display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 10px; align-items: end;">
                 <label>اختر المنتج الجاهز
                     <select id="direct-product-select">
@@ -355,6 +352,12 @@ function addDirectProductToOffer() {
 
     // Reset input
     sel.value = '';
+    sel.dispatchEvent(new Event('change'));
+    const wrapper = sel.closest('.custom-select-wrapper');
+    if (wrapper) {
+        const trigger = wrapper.querySelector('.custom-select-trigger');
+        if (trigger && sel.options[0]) trigger.textContent = sel.options[0].textContent;
+    }
     document.getElementById('direct-product-qty').value = '1';
     document.getElementById('direct-product-price').value = '0.00 ج.م';
 
@@ -635,4 +638,10 @@ function generateRandomBarcode() {
     let rand = '622' + Math.floor(100000000 + Math.random() * 900000000);
     document.getElementById('offer-barcode-input').value = rand;
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+    if (typeof makeSelectSearchable === 'function') {
+        makeSelectSearchable(document.getElementById('direct-product-select'));
+    }
+});
 </script>

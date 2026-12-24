@@ -1181,7 +1181,6 @@ option.low-stock {
 
             <div class="segmented-tabs">
                 <button type="button" class="active" id="tab-direct-btn" onclick="switchAddTab('direct')">📦 منتج مباشر / جاهز</button>
-                <button type="button" id="tab-recipe-btn" onclick="switchAddTab('recipe')">📜 تركيبة جاهزة (وصفة)</button>
                 <button type="button" id="tab-mix-btn" onclick="switchAddTab('mix')">🧪 تركيبة فورية (تفصيل)</button>
                 <button type="button" id="tab-offer-btn" onclick="switchAddTab('offer')">🎁 عروض وباكدجات</button>
             </div>
@@ -2212,11 +2211,11 @@ option.low-stock {
 
         // Reset all
         tabDirectBtn.classList.remove('active');
-        tabRecipeBtn.classList.remove('active');
+        if (tabRecipeBtn) tabRecipeBtn.classList.remove('active');
         tabMixBtn.classList.remove('active');
         if (tabOfferBtn) tabOfferBtn.classList.remove('active');
         addDirectPanel.style.display = 'none';
-        addRecipePanel.style.display = 'none';
+        if (addRecipePanel) addRecipePanel.style.display = 'none';
         addMixPanel.style.display = 'none';
         if (addOfferPanel) addOfferPanel.style.display = 'none';
 

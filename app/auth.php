@@ -56,25 +56,26 @@ function has_permission(string $permission): bool
         'recipes'                 => 'recipes_view',
         'formula_defaults'        => 'recipes_view',
         'inventory'               => 'inventory_view',
-        'branch_inventory'        => 'inventory_view',
-        'product_trace'           => 'inventory_view',
-        'stock_history'           => 'inventory_view',
-        'waste'                   => 'inventory_view',
+        'branch_inventory'        => 'branch_inventory',
+        'product_trace'           => 'product_trace',
+        'stock_history'           => 'stock_history',
+        'waste'                   => 'waste',
         'transfers_branch_create' => 'transfers_branch',
         'transfers_supply_create' => 'transfers_supply',
-        'returns'                 => 'invoices',
+        'returns'                 => 'returns',
+        'off_orders'              => 'returns',
         'customers'               => 'customers_view',
-        'online_pos'              => 'pos',
-        'shipping_tracker'        => 'customers_view',
-        'shipping_waybill'        => 'pos',
-        'customer_todo'           => 'customers_view',
-        'customers_debts'         => 'customers_view',
-        'call_center'             => 'customers_view',
-        'whatsapp_bot'            => 'customers_view',
-        'customer_birthdays'      => 'customers_view',
-        'customer_surveys'        => 'customers_view',
+        'online_pos'              => 'online_pos',
+        'shipping_tracker'        => 'shipping_tracker',
+        'shipping_waybill'        => 'shipping_tracker',
+        'customer_todo'           => 'customer_todo',
+        'customers_debts'         => 'customers_pay_debt',
+        'call_center'             => 'call_center',
+        'whatsapp_bot'            => 'whatsapp_bot',
+        'customer_birthdays'      => 'customer_birthdays',
+        'customer_surveys'        => 'customer_surveys',
         'users'                   => 'users_view',
-        'payroll'                 => 'users_view',
+        'payroll'                 => 'payroll',
         'expenses'                => 'expenses_view',
         'branch_cash_transfers'   => 'branch_cash_transfers',
         'manager_treasury'        => 'manager_treasury',
@@ -87,8 +88,8 @@ function has_permission(string $permission): bool
         'shifts'                  => 'shifts_close',
         'shifts_record'           => 'shifts_record',
         'attendance_log'          => 'attendance',
-        'locations'               => 'settings',
-        'system_updates'          => 'settings',
+        'locations'               => 'locations',
+        'system_updates'          => 'system_updates',
     ];
     if (isset($map[$permission])) {
         $permission = $map[$permission];
@@ -112,15 +113,14 @@ function has_permission(string $permission): bool
         $permSet = array_flip($cachedPermsSrc);
     }
 
-    if ($permission === 'branch_cash_transfers') {
-        return isset($permSet['branch_cash_transfers'])
-            || isset($permSet['expenses_view'])
-            || isset($permSet['reports_sales_by_location']);
-    }
-    if ($permission === 'financial_ledger') {
-        return isset($permSet['financial_ledger'])
-            || isset($permSet['expenses_view'])
-            || isset($permSet['reports_sales_by_location']);
+    if ($permission === 'reports') {
+        return isset($permSet['reports'])
+            || isset($permSet['reports_sales_by_location'])
+            || isset($permSet['reports_sales_by_payment'])
+            || isset($permSet['reports_sales_by_user'])
+            || isset($permSet['reports_top_products'])
+            || isset($permSet['reports_perfume_usage'])
+            || isset($permSet['reports_new_customers']);
     }
     return isset($permSet[$permission]);
 }

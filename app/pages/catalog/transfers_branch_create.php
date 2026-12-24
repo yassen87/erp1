@@ -134,9 +134,6 @@ unset($rec);
                 <button type="button" class="tab-btn" id="tab-btn-mix" onclick="switchTransferTab('mix')" style="flex: 1; padding: 10px; border: none; border-radius: 7px; font-weight: bold; font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.2s;">
                     <span>🧪 عمل تركيبة (بزجاجة أو بدون)</span>
                 </button>
-                <button type="button" class="tab-btn" id="tab-btn-recipe" onclick="switchTransferTab('recipe')" style="flex: 0.9; padding: 10px; border: none; border-radius: 7px; font-weight: bold; font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.2s;">
-                    <span>📋 من الوصفات</span>
-                </button>
             </div>
 
             <!-- تبويب 1: إضافة صنف مباشر (مع سكانر الباركود والبحث الفوري) -->
@@ -419,11 +416,13 @@ document.addEventListener('DOMContentLoaded', () => {
 function switchTransferTab(tab) {
     document.getElementById('tab-btn-direct').classList.toggle('active', tab === 'direct');
     document.getElementById('tab-btn-mix').classList.toggle('active', tab === 'mix');
-    document.getElementById('tab-btn-recipe').classList.toggle('active', tab === 'recipe');
+    const tabRecipeBtn = document.getElementById('tab-btn-recipe');
+    if (tabRecipeBtn) tabRecipeBtn.classList.toggle('active', tab === 'recipe');
 
     document.getElementById('tab-content-direct').style.display = tab === 'direct' ? 'block' : 'none';
     document.getElementById('tab-content-mix').style.display = tab === 'mix' ? 'block' : 'none';
-    document.getElementById('tab-content-recipe').style.display = tab === 'recipe' ? 'block' : 'none';
+    const tabRecipeContent = document.getElementById('tab-content-recipe');
+    if (tabRecipeContent) tabRecipeContent.style.display = tab === 'recipe' ? 'block' : 'none';
 
     if (tab === 'direct') {
         const barcodeInput = document.getElementById('barcode-scanner-input');
@@ -659,6 +658,9 @@ function addMixOilRow(perfumeId = null, grams = 0) {
     `;
 
     container.appendChild(div);
+    if (typeof initSearchableSelects === 'function') {
+        initSearchableSelects(div);
+    }
     calcMixTotalGrams();
 }
 

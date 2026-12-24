@@ -1697,8 +1697,16 @@ function delete_customer(int $id): string
 
 function customer_invoices(int $customerId): array
 {
-    $stmt = pdo()->prepare('SELECT i.*, l.name AS location_name, u.name AS user_name, c.name AS customer_name FROM invoices i JOIN locations l ON l.id = i.location_id JOIN users u ON u.id = i.user_id LEFT JOIN customers c ON c.id = i.customer_id WHERE i.customer_id = ? ORDER BY i.created_at DESC');
-    $stmt->execute([$customerId]);
+    $sql = 'SELECT i.*, l.name AS location_name, u.name AS user_name, c.name AS customer_name FROM invoices i JOIN locations l ON l.id = i.location_id JOIN users u ON u.id = i.user_id LEFT JOIN customers c ON c.id = i.customer_id WHERE i.customer_id = ?';
+    $params = [$customerId];
+    $userLocationId = current_user_location_id();
+    if ($userLocationId !== null) {
+        $sql .= ' AND i.location_id = ?';
+        $params[] = $userLocationId;
+    }
+    $sql .= ' ORDER BY i.created_at DESC';
+    $stmt = pdo()->prepare($sql);
+    $stmt->execute($params);
     return $stmt->fetchAll();
 }
 
@@ -2989,6 +2997,7 @@ function delete_invoice_with_restore(int $invoiceId, int $userId): void
             throw new RuntimeException('الفاتورة غير موجودة.');
         }
 
+        require_location_access((int) $invoice['location_id']);
         $locationId = (int) $invoice['location_id'];
 
         // جلب بنود الفاتورة
@@ -3485,6 +3494,7 @@ function create_return_invoice(int $invoiceId, string $method, string $reason, i
         if (!$invoice) {
             throw new RuntimeException('الفاتورة غير موجودة.');
         }
+        require_location_access((int) $invoice['location_id']);
         $stmt = $db->prepare('SELECT COUNT(*) FROM return_invoices WHERE original_invoice_id = ?');
         $stmt->execute([$invoiceId]);
         if ((int) $stmt->fetchColumn() > 0) {
@@ -3574,6 +3584,7 @@ function create_return_line_invoice(int $lineId, string $method, string $reason,
         if (!$line) {
             throw new RuntimeException('بند الفاتورة غير موجود.');
         }
+        require_location_access((int) $line['location_id']);
         $number = 'RT-L-' . date('Ymd-His') . '-' . $lineId;
         $stmt = $db->prepare('INSERT INTO return_invoices (original_invoice_id, return_number, refund_method, amount, reason, created_by) VALUES (?, ?, ?, ?, ?, ?)');
         $stmt->execute([$line['invoice_id'], $number, $method, $line['line_total'], $reason ?: ('مرتجع بند: ' . $line['description']), $userId]);
@@ -3611,6 +3622,7 @@ function create_return_selected_lines(int $invoiceId, array $lineIds, array $ret
         $stmt->execute([$invoiceId]);
         $invoice = $stmt->fetch();
         if (!$invoice) throw new RuntimeException('الفاتورة غير موجودة.');
+        require_location_access((int) $invoice['location_id']);
 
         /* Fetch ALL lines of invoice */
         $stmt = $db->prepare('SELECT id, quantity, line_total FROM invoice_lines WHERE invoice_id = ?');
@@ -3713,6 +3725,7 @@ function update_return_paid(int $returnId, float $newPaid, int $userId): void
         $stmt->execute([$returnId]);
         $ret = $stmt->fetch();
         if (!$ret) throw new RuntimeException('سجل المرتجع غير موجود.');
+        require_location_access((int) $ret['location_id']);
 
         $oldPaid = (float)$ret['refund_paid'];
         $diff    = $newPaid - $oldPaid;

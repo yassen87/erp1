@@ -1,5 +1,9 @@
 <?php
 $filters = $_GET;
+$userLocationId = current_user_location_id();
+if ($userLocationId !== null) {
+    $filters['location_id'] = (string) $userLocationId;
+}
 // إذا لم يحدد المستخدم تواريخ، اعرض اليوم بالافتراضي
 if (empty($filters['date_from']) && empty($filters['date_to'])) {
     $filters['date_from'] = date('Y-m-d');

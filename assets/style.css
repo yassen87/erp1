@@ -1774,13 +1774,17 @@ code,
   top: 100% !important;
   right: 0 !important;
   left: 0 !important;
-  background: var(--surface);
+  background: var(--surface-solid, #ffffff);
   border: 1px solid var(--line);
   border-radius: 8px;
   margin-top: 4px;
   box-shadow: var(--shadow-strong);
   z-index: 999999 !important;
   padding: 6px;
+}
+
+:root[data-theme="dark"] .custom-select-options-box {
+  background: #1a140c;
 }
 
 .panel:has(.custom-select-wrapper),
@@ -1797,11 +1801,19 @@ code,
   position: relative;
 }
 
-/* رفع z-index للـ label أو div المحتوي على select مفتوح */
+/* رفع z-index لأي حاوية تحتوي على select مفتوح لمنع تداخل الجداول أو العناصر المجاورة */
+.panel:has(.custom-select-wrapper.open),
+.toolbar:has(.custom-select-wrapper.open),
+.modal-content:has(.custom-select-wrapper.open),
+form:has(.custom-select-wrapper.open),
+div:has(> .custom-select-wrapper.open),
+div:has(> label > .custom-select-wrapper.open),
+label:has(> .custom-select-wrapper.open),
 .grid-form > label:has(.custom-select-wrapper.open),
 .grid-form > div:has(.custom-select-wrapper.open) {
-  z-index: 10001 !important;
+  z-index: 99999 !important;
   position: relative;
+  overflow: visible !important;
 }
 
 .custom-select-wrapper.open {

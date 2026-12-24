@@ -6,10 +6,12 @@ $customerFilter = trim((string) ($_GET['customer_id'] ?? ''));
 $dateFrom = trim((string) ($_GET['date_from'] ?? ''));
 $dateTo = trim((string) ($_GET['date_to'] ?? ''));
 $locationFilter = trim((string) ($_GET['location_id'] ?? ''));
-// إظهار عملاء وديون كل الفروع والمخزن معاً
-$customers = all_customers([], null);
+if ($userLocationId !== null) {
+    $locationFilter = (string) $userLocationId;
+}
+$customers = all_customers([], $userLocationId);
 
-$debts = debts_rows(null, [
+$debts = debts_rows($userLocationId, [
     'q' => $search,
     'customer_id' => $customerFilter,
     'date_from' => $dateFrom,

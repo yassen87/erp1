@@ -331,25 +331,35 @@ foreach ($rows as $r) {
         <div class="waste-tabs">
             <button type="button" class="waste-tab-btn active" onclick="switchWasteTab('all', this)">
                 <span>🔍 الكل</span>
-                <span style="font-size: 11px; opacity: 0.8;">(<?= count($catalogData) ?>)</span>
+                <span id="tab-count-all" style="font-size: 11px; opacity: 0.8;">(<?= count($catalogData) ?>)</span>
             </button>
             <button type="button" class="waste-tab-btn" onclick="switchWasteTab('oil', this)">
                 <span>🧪 زيت عطري (بالجرام)</span>
+                <span id="tab-count-oil" style="font-size: 11px; opacity: 0.8;"></span>
             </button>
             <button type="button" class="waste-tab-btn" onclick="switchWasteTab('bottle', this)">
                 <span>🍾 زجاجة فارغة (بالقطعة)</span>
+                <span id="tab-count-bottle" style="font-size: 11px; opacity: 0.8;"></span>
             </button>
             <button type="button" class="waste-tab-btn" onclick="switchWasteTab('product', this)">
                 <span>📦 منتج جاهز</span>
+                <span id="tab-count-product" style="font-size: 11px; opacity: 0.8;"></span>
             </button>
+            <label style="margin-right:auto; display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; cursor:pointer; background:var(--surface); border:1.5px solid var(--line); border-radius:10px; padding:6px 12px;">
+                <input type="checkbox" id="waste-only-instock" checked onchange="renderWasteCatalog()" style="width:16px; height:16px; margin:0; accent-color: var(--primary);">
+                <span>المتاح بالفرع فقط</span>
+            </label>
         </div>
 
-        <!-- صندوق البحث الفوري -->
-        <input type="search" id="waste-search-input" class="waste-search-box" placeholder="🔎 ابحث بالاسم أو الباركود أو الكود..." oninput="filterWasteCatalog()">
-
-        <!-- شبكة الأصناف المتاحة للاختيار -->
-        <div class="waste-catalog-list" id="waste-catalog-list">
-            <!-- Rendered by JavaScript -->
+        <!-- اختيار الصنف التالف (بحث مدمج مثل باقي النظام) -->
+        <div style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; margin-bottom:14px;">
+            <label style="flex:1; min-width:260px; font-weight:700; font-size:13.5px; margin:0;">
+                اختر الصنف التالف
+                <select id="waste-product-select" onchange="onWasteSelectChange(this.value)" style="margin-top:6px;">
+                    <option value="">-- اختر الصنف التالف --</option>
+                </select>
+            </label>
+            <span id="waste-match-count" class="badge" style="white-space:nowrap; padding:8px 12px; height:38px; display:inline-flex; align-items:center;"></span>
         </div>
 
         <!-- الصنف المحدد حالياً -->
@@ -406,11 +416,14 @@ foreach ($rows as $r) {
 <div class="panel">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
         <h3 style="margin: 0; color: var(--ink);">📋 سجل الهالك والتالف السابق</h3>
-        <span class="badge" style="font-weight: 700;">عدد السجلات: <?= count($rows) ?></span>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <input type="search" id="waste-log-search" placeholder="🔎 بحث في السجل (صنف، فرع، سبب، موظف)..." oninput="filterWasteLogTable()" style="padding:7px 12px; border:1.5px solid var(--line); border-radius:8px; min-width:240px; font-size:13px;">
+            <span class="badge" id="waste-log-count" style="font-weight: 700;">عدد السجلات: <?= count($rows) ?></span>
+        </div>
     </div>
 
     <div class="table-responsive">
-        <table>
+        <table id="waste-log-table">
             <thead>
                 <tr style="background: var(--surface-soft, rgba(0,0,0,0.02)); border-bottom: 2px solid var(--line);">
                     <th>التاريخ والوقت</th>
@@ -446,71 +459,109 @@ foreach ($rows as $r) {
 </div>
 
 <script>
-const CATALOG = <?= json_encode($catalogData) ?>;
+const CATALOG = <?= json_encode($catalogData, JSON_UNESCAPED_UNICODE) ?>;
+const CATALOG_BY_ID = new Map(CATALOG.map(item => [String(item.id), item]));
 let currentTab = 'all';
 let selectedProduct = null;
 
-function renderWasteCatalog() {
-    const list = document.getElementById('waste-catalog-list');
-    const q = (document.getElementById('waste-search-input')?.value || '').trim().toLowerCase();
-    if (!list) return;
-
-    list.innerHTML = '';
-
+function getWasteFilteredItems() {
+    const onlyInStock = document.getElementById('waste-only-instock')?.checked ?? false;
     const filtered = CATALOG.filter(item => {
-        const matchTab = (currentTab === 'all' || item.category === currentTab);
-        if (!matchTab) return false;
-        if (!q) return true;
-        return (item.name || '').toLowerCase().includes(q) ||
-               (item.barcode || '').toLowerCase().includes(q) ||
-               (item.sku || '').toLowerCase().includes(q);
+        if (onlyInStock && item.stock <= 0) return false;
+        return currentTab === 'all' || item.category === currentTab;
     });
+    filtered.sort((a, b) => (b.stock > 0 ? 1 : 0) - (a.stock > 0 ? 1 : 0));
+    return filtered;
+}
 
-    if (filtered.length === 0) {
-        list.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 24px; color: var(--muted); font-size: 13px;">لا توجد أصناف مطابقة للبحث في هذا القسم.</div>`;
-        return;
+function updateWasteTabCounts() {
+    const onlyInStock = document.getElementById('waste-only-instock')?.checked ?? false;
+    const counts = { all: 0, oil: 0, bottle: 0, product: 0 };
+    for (const item of CATALOG) {
+        if (onlyInStock && item.stock <= 0) continue;
+        counts.all++;
+        if (counts[item.category] !== undefined) counts[item.category]++;
+    }
+    Object.keys(counts).forEach(k => {
+        const el = document.getElementById('tab-count-' + k);
+        if (el) el.textContent = `(${counts[k]})`;
+    });
+}
+
+function renderWasteCatalog() {
+    const sel = document.getElementById('waste-product-select');
+    const countBadge = document.getElementById('waste-match-count');
+    if (!sel) return;
+
+    updateWasteTabCounts();
+    const filtered = getWasteFilteredItems();
+    if (countBadge) {
+        countBadge.textContent = `${filtered.length} صنف`;
     }
 
-    filtered.forEach(item => {
-        const isSelected = selectedProduct && selectedProduct.id === item.id;
-        const card = document.createElement('div');
-        card.className = `waste-item-card ${isSelected ? 'selected' : ''}`;
-        card.onclick = () => selectWasteProduct(item);
+    const prevWrapper = sel.nextElementSibling;
+    if (prevWrapper && prevWrapper.classList.contains('custom-select-wrapper')) {
+        prevWrapper.remove();
+    }
+    delete sel.dataset.searchableInitialized;
+    sel.style.display = '';
 
-        let icon = '📦';
-        if (item.category === 'oil') icon = '🧪';
-        else if (item.category === 'bottle') icon = '🍾';
+    sel.innerHTML = '';
+    const defaultOpt = document.createElement('option');
+    defaultOpt.value = '';
+    defaultOpt.textContent = '-- اختر الصنف التالف --';
+    sel.appendChild(defaultOpt);
 
-        const hasStock = item.stock > 0;
-        const stockColor = hasStock ? '#059669' : '#dc2626';
+    const frag = document.createDocumentFragment();
+    for (const item of filtered) {
+        const opt = document.createElement('option');
+        opt.value = String(item.id);
+        const icon = item.category === 'oil' ? '🧪' : (item.category === 'bottle' ? '🍾' : '📦');
+        const codePart = item.barcode ? ` [${item.barcode}]` : '';
+        opt.textContent = `${icon} ${item.name}${codePart} — (${item.stock} ${item.unit})`;
+        if (selectedProduct && String(selectedProduct.id) === String(item.id)) {
+            opt.selected = true;
+        }
+        frag.appendChild(opt);
+    }
+    sel.appendChild(frag);
 
-        card.innerHTML = `
-            <div>
-                <div style="font-weight: 700; font-size: 13px; color: var(--ink);">
-                    <span>${icon}</span> ${item.name}
-                </div>
-                <div style="font-size: 11px; color: var(--muted); margin-top: 2px;">
-                    ${item.cat_label}
-                </div>
-            </div>
-            <div style="text-align: left;">
-                <span class="badge" style="background: ${hasStock ? 'rgba(16,185,129,0.1)' : 'rgba(239,68,68,0.1)'}; color: ${stockColor}; font-weight: 800; font-size: 11px;">
-                    ${item.stock} ${item.unit}
-                </span>
-            </div>
-        `;
-        list.appendChild(card);
+    if (typeof makeSelectSearchable === 'function') {
+        makeSelectSearchable(sel);
+    }
+}
+
+function onWasteSelectChange(val) {
+    if (!val) {
+        selectedProduct = null;
+        document.getElementById('selected-product-id').value = '';
+        document.getElementById('selected-product-box').style.display = 'none';
+        return;
+    }
+    const item = CATALOG_BY_ID.get(String(val));
+    if (item) {
+        selectWasteProduct(item);
+    }
+}
+
+function filterWasteLogTable() {
+    const q = (document.getElementById('waste-log-search')?.value || '').trim().toLowerCase();
+    const rows = document.querySelectorAll('#waste-log-table tbody tr');
+    let visibleCount = 0;
+    rows.forEach(tr => {
+        if (tr.querySelector('td[colspan]')) return;
+        const match = !q || tr.textContent.toLowerCase().includes(q);
+        tr.style.display = match ? '' : 'none';
+        if (match) visibleCount++;
     });
+    const badge = document.getElementById('waste-log-count');
+    if (badge) badge.textContent = `عدد السجلات: ${visibleCount}`;
 }
 
 function switchWasteTab(tab, btn) {
     currentTab = tab;
     document.querySelectorAll('.waste-tab-btn').forEach(b => b.classList.remove('active'));
     if (btn) btn.classList.add('active');
-    renderWasteCatalog();
-}
-
-function filterWasteCatalog() {
     renderWasteCatalog();
 }
 
@@ -530,9 +581,6 @@ function selectWasteProduct(item) {
     document.getElementById('qty-limit-hint').textContent = `الرصيد المتاح حالياً: ${item.stock} ${item.unit}`;
 
     document.getElementById('selected-product-box').style.display = 'block';
-    renderWasteCatalog();
-
-    // Scroll to input smoothly
     qtyInput.focus();
 }
 

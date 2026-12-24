@@ -74,6 +74,7 @@ $editUser = $editId > 0 ? find_user($editId) : null;
             'customers_pay_debt' => 'تحصيل مبالغ وسداد ديون العملاء',
             'customer_todo' => 'قائمة المهام ومتابعة العملاء (To-Do List)',
             'call_center' => 'الكول سنتر ومنبهات المكالمات',
+            'whatsapp_bot' => 'بوت واتساب الكول سنتر 🤖',
             'customer_birthdays' => 'أعياد ميلاد العملاء وتهنئة الواتساب',
             'customer_surveys' => 'استبيانات رضا العملاء',
             'shipping_tracker' => 'تتبع شحنات وأوردرات الأونلاين',

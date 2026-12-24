@@ -11,7 +11,38 @@ $route = route();
 
 // Skip session lock completely for stateless polling/ping endpoints
 if (!in_array($route, ['api_sync_ping', 'api_latest_update'], true)) {
-    session_start();
+    $sessionLifetime = 86400; // 24 hours
+    if (session_status() === PHP_SESSION_NONE) {
+        @ini_set('session.gc_maxlifetime', (string) $sessionLifetime);
+        @ini_set('session.cookie_lifetime', (string) $sessionLifetime);
+        session_set_cookie_params([
+            'lifetime' => $sessionLifetime,
+            'path' => '/',
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+        session_start();
+    }
+}
+
+if ($route === 'api_session_keepalive') {
+    $isLoggedIn = !empty($_SESSION['user_id']);
+    if ($isLoggedIn) {
+        $_SESSION['_keepalive_at'] = time();
+        if (isset($_COOKIE[session_name()])) {
+            setcookie(session_name(), session_id(), [
+                'expires' => time() + 86400,
+                'path' => '/',
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
+        }
+    }
+    session_write_close();
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode(['ok' => $isLoggedIn]);
+    exit;
 }
 
 $schemaReady = ($route !== 'install') && is_file(__DIR__ . '/storage/schema_updates.cache');

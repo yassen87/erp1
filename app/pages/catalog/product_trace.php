@@ -4,8 +4,13 @@ $locations = stock_locations();
 
 // تحديد الفرع المختار
 $userLocationId = current_user_location_id();
-$selectedLocationId = $_GET['location_id'] ?? ($userLocationId !== null ? $userLocationId : 'all');
-$locationId = ($selectedLocationId !== 'all' && $selectedLocationId !== '') ? (int)$selectedLocationId : null;
+if ($userLocationId !== null) {
+    $locations = array_values(array_filter($locations, fn ($l) => (int) $l['id'] === $userLocationId));
+    $locationId = $userLocationId;
+} else {
+    $selectedLocationId = $_GET['location_id'] ?? 'all';
+    $locationId = ($selectedLocationId !== 'all' && $selectedLocationId !== '') ? (int)$selectedLocationId : null;
+}
 
 // اسم الفرع المختار للعرض
 $selectedLocationName = 'كل الفروع والمستودعات';
@@ -102,13 +107,20 @@ if ($product) {
     $targetId = (int)$product['id'];
     $unitLabel = $product['unit'] === 'gram' ? 'جم' : 'قطعة';
 
-    // 1. حساب الرصيد الفعلي الحالي في كل الفروع والمخازن
-    $stockStmt = $db->prepare("SELECT l.id, l.name, l.type, COALESCE(ib.quantity, 0) AS qty 
-                               FROM locations l 
-                               LEFT JOIN inventory_balances ib ON ib.location_id = l.id AND ib.product_id = ? 
-                               WHERE l.is_active = 1 
-                               ORDER BY (l.type = 'warehouse') DESC, (l.id = ?) DESC, l.name ASC");
-    $stockStmt->execute([$targetId, $locationId ?? 0]);
+    // 1. حساب الرصيد الفعلي الحالي في كل الفروع والمخازن (أو فرع الموظف فقط)
+    $stockSql = "SELECT l.id, l.name, l.type, COALESCE(ib.quantity, 0) AS qty 
+                 FROM locations l 
+                 LEFT JOIN inventory_balances ib ON ib.location_id = l.id AND ib.product_id = ? 
+                 WHERE l.is_active = 1";
+    $stockParams = [$targetId];
+    if ($userLocationId !== null) {
+        $stockSql .= " AND l.id = ?";
+        $stockParams[] = $userLocationId;
+    }
+    $stockSql .= " ORDER BY (l.type = 'warehouse') DESC, (l.id = ?) DESC, l.name ASC";
+    $stockParams[] = $locationId ?? 0;
+    $stockStmt = $db->prepare($stockSql);
+    $stockStmt->execute($stockParams);
     $stockList = $stockStmt->fetchAll();
 
     foreach ($stockList as $stk) {

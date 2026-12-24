@@ -468,9 +468,28 @@ window.initTablePagination = function() {
   });
 };
 
+window.initSearchableSelects = function(root = document) {
+  if (typeof window.makeSelectSearchable !== 'function' || !root) return;
+  root.querySelectorAll('select').forEach(select => {
+    if (
+      select.dataset.searchableInitialized ||
+      select.dataset.noSearch !== undefined ||
+      select.classList.contains('pagination-size-select') ||
+      select.closest('template') ||
+      select.options.length <= 10
+    ) {
+      return;
+    }
+    window.makeSelectSearchable(select);
+  });
+};
+
 window.addEventListener('DOMContentLoaded', () => {
   if (typeof window.initTablePagination === 'function') {
     window.initTablePagination();
+  }
+  if (typeof window.initSearchableSelects === 'function') {
+    window.initSearchableSelects(document);
   }
 
   // Force all date inputs to display dd/mm/yyyy format once on load (no global MutationObserver thrash)
