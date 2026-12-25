@@ -288,7 +288,7 @@ foreach ($rows as $r) {
     </div>
 </div>
 
-<?php if (has_permission('inventory_adjust')): ?>
+<?php if (has_permission('waste') || has_permission('inventory_adjust')): ?>
 <div class="panel" style="margin-bottom: 22px;">
     <h3 style="margin-top: 0; margin-bottom: 16px; color: var(--gold-dark); border-bottom: 1.5px solid var(--line); padding-bottom: 8px;">
         ✍️ تسجيل هالك جديد وتنزيل الرصيد من الفرع

@@ -75,7 +75,7 @@ self.addEventListener('fetch', event => {
         event.respondWith(
             fetch(req)
                 .then(networkRes => {
-                    if (networkRes && networkRes.status === 200) {
+                    if (networkRes && networkRes.status === 200 && !networkRes.redirected) {
                         const copy = networkRes.clone();
                         caches.open(CACHE_NAME).then(cache => cache.put(req, copy));
                     }
@@ -97,7 +97,7 @@ self.addEventListener('fetch', event => {
             caches.match(req).then(cachedRes => {
                 if (cachedRes) return cachedRes;
                 return fetch(req).then(networkRes => {
-                    if (networkRes && networkRes.status === 200) {
+                    if (networkRes && networkRes.status === 200 && !networkRes.redirected) {
                         const copy = networkRes.clone();
                         caches.open(CACHE_NAME).then(cache => cache.put(req, copy));
                     }

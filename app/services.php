@@ -169,10 +169,16 @@ function all_products(?string $type = null): array
         $params[] = $type;
     }
     $sql .= ' ORDER BY p.name ASC';
+    if (isset($filters['limit']) && (int) $filters['limit'] > 0) {
+        $limit = (int) $filters['limit'];
+        $offset = max(0, (int) ($filters['offset'] ?? 0));
+        $sql .= ' LIMIT ' . $limit . ' OFFSET ' . $offset;
+    }
     $stmt = pdo()->prepare($sql);
     $stmt->execute($params);
     return $stmt->fetchAll();
 }
+
 
 
 function all_products_with_stock(?int $locationId = null, ?string $type = null, bool $onlyInitialized = false): array
@@ -199,10 +205,16 @@ function all_products_with_stock(?int $locationId = null, ?string $type = null, 
         $sql .= ' AND ib.id IS NOT NULL';
     }
     $sql .= ' ORDER BY p.name ASC';
+    if (isset($filters['limit']) && (int) $filters['limit'] > 0) {
+        $limit = (int) $filters['limit'];
+        $offset = max(0, (int) ($filters['offset'] ?? 0));
+        $sql .= ' LIMIT ' . $limit . ' OFFSET ' . $offset;
+    }
     $stmt = pdo()->prepare($sql);
     $stmt->execute($params);
     return $stmt->fetchAll();
 }
+
 
 
 function product_rows(array $filters = []): array
@@ -246,9 +258,59 @@ function product_rows(array $filters = []): array
         $sql .= " AND (p.barcode IS NULL OR p.barcode = '')";
     }
     $sql .= ' ORDER BY p.name ASC';
+    if (isset($filters['limit']) && (int) $filters['limit'] > 0) {
+        $limit = (int) $filters['limit'];
+        $offset = max(0, (int) ($filters['offset'] ?? 0));
+        $sql .= ' LIMIT ' . $limit . ' OFFSET ' . $offset;
+    }
     $stmt = pdo()->prepare($sql);
     $stmt->execute($params);
     return $stmt->fetchAll();
+}
+
+function product_rows_count(array $filters = []): int
+{
+    $sql = "SELECT COUNT(*)
+        FROM products p
+        LEFT JOIN product_bottle_details b ON b.product_id = p.id
+        LEFT JOIN product_perfume_details d ON d.product_id = p.id
+        WHERE p.is_active = 1";
+    $params = [];
+    $q = trim((string) ($filters['q'] ?? ''));
+    if ($q !== '') {
+        $sql .= ' AND (p.name LIKE ? OR p.barcode LIKE ?)';
+        $like = '%' . $q . '%';
+        $params[] = $like;
+        $params[] = $like;
+    }
+    if (!empty($filters['type'])) {
+        $sql .= ' AND p.type = ?';
+        $params[] = (string) $filters['type'];
+    }
+    if (!empty($filters['unit'])) {
+        $sql .= ' AND p.unit = ?';
+        $params[] = (string) $filters['unit'];
+    }
+    if (!empty($filters['perfume_family'])) {
+        $sql .= ' AND d.perfume_family = ?';
+        $params[] = (string) $filters['perfume_family'];
+    }
+    if (isset($filters['quality_grade']) && $filters['quality_grade'] !== '') {
+        $sql .= " AND COALESCE(d.quality_grade, '') = ?";
+        $params[] = (string) $filters['quality_grade'];
+    }
+    if (!empty($filters['size_ml'])) {
+        $sql .= ' AND b.size_ml = ?';
+        $params[] = (int) $filters['size_ml'];
+    }
+    if (($filters['barcode_status'] ?? '') === 'with_barcode') {
+        $sql .= " AND p.barcode IS NOT NULL AND p.barcode <> ''";
+    } elseif (($filters['barcode_status'] ?? '') === 'without_barcode') {
+        $sql .= " AND (p.barcode IS NULL OR p.barcode = '')";
+    }
+    $stmt = pdo()->prepare($sql);
+    $stmt->execute($params);
+    return (int) $stmt->fetchColumn();
 }
 
 
@@ -648,12 +710,12 @@ function branch_treasury_balances(?int $locationId = null): array
         }
     };
 
-    $locationWhere = $locationId !== null ? ' AND i.location_id = ?' : '';
+    $locationWhere = $locationId !== null ? ' AND COALESCE(p.location_id, i.location_id) = ?' : '';
     $locationParams = $locationId !== null ? [$locationId] : [];
 
     $stmt = $db->prepare('SELECT p.method, COALESCE(SUM(p.amount), 0) AS total
                           FROM payments p
-                          JOIN invoices i ON i.id = p.invoice_id
+                          LEFT JOIN invoices i ON i.id = p.invoice_id
                           WHERE p.method IN ("cash", "instapay", "vodafone_cash")' . $locationWhere . '
                           GROUP BY p.method');
     $stmt->execute($locationParams);
@@ -668,7 +730,7 @@ function branch_treasury_balances(?int $locationId = null): array
 
     $stmt = $db->prepare('SELECT p.method, COALESCE(SUM(p.amount), 0) AS total
                           FROM payments p
-                          JOIN invoices i ON i.id = p.invoice_id
+                          LEFT JOIN invoices i ON i.id = p.invoice_id
                           WHERE p.method IN ("cash", "instapay", "vodafone_cash")
                             AND DATE(p.created_at) = CURDATE()' . $locationWhere . '
                           GROUP BY p.method');
@@ -2052,7 +2114,7 @@ function customer_loyalty_rows(int $customerId): array
     return [];
 }
 
-function add_customer_payment(int $debtId, float $amount, string $method, int $userId): void
+function add_customer_payment(int $debtId, float $amount, string $method, int $userId, ?int $locationId = null): void
 {
     $db = pdo();
     $db->beginTransaction();
@@ -2063,6 +2125,14 @@ function add_customer_payment(int $debtId, float $amount, string $method, int $u
         if (!$debt || $amount <= 0) {
             throw new RuntimeException('دفعة الدين غير صحيحة.');
         }
+
+        $effectiveLocationId = ($locationId !== null && $locationId > 0)
+            ? $locationId
+            : ((int) ($debt['location_id'] ?? 0) ?: ((int) ($debt['inv_location_id'] ?? 0) ?: (current_user_location_id() ?? 0)));
+        if ($effectiveLocationId > 0) {
+            require_location_access($effectiveLocationId);
+        }
+
         $amount = min($amount, (float) $debt['remaining_amount']);
         $remaining = (float) $debt['remaining_amount'] - $amount;
         $status = $remaining <= 0.0001 ? 'paid' : 'open';
@@ -2075,8 +2145,15 @@ function add_customer_payment(int $debtId, float $amount, string $method, int $u
         }
 
         $targetCustomerId = (int) ($debt['customer_id'] ?: $debt['inv_customer_id']);
-        $stmt = $db->prepare('INSERT INTO payments (invoice_id, customer_id, payment_type, method, amount, created_by) VALUES (?, ?, "debt_payment", ?, ?, ?)');
-        $stmt->execute([!empty($debt['invoice_id']) ? $debt['invoice_id'] : null, $targetCustomerId, $method, $amount, $userId]);
+        $stmt = $db->prepare('INSERT INTO payments (invoice_id, location_id, customer_id, payment_type, method, amount, created_by) VALUES (?, ?, ?, "debt_payment", ?, ?, ?)');
+        $stmt->execute([
+            !empty($debt['invoice_id']) ? $debt['invoice_id'] : null,
+            $effectiveLocationId > 0 ? $effectiveLocationId : null,
+            $targetCustomerId,
+            $method,
+            $amount,
+            $userId
+        ]);
         $db->commit();
     } catch (Throwable $e) {
         $db->rollBack();
@@ -3829,8 +3906,8 @@ function shift_payment_totals(int $locationId, string $startTime, string $endTim
 {
     $stmt = pdo()->prepare("SELECT p.method, COALESCE(SUM(p.amount), 0) AS total 
         FROM payments p 
-        JOIN invoices i ON i.id = p.invoice_id 
-        WHERE i.location_id = ? AND p.created_at >= ? AND p.created_at <= ?
+        LEFT JOIN invoices i ON i.id = p.invoice_id 
+        WHERE COALESCE(p.location_id, i.location_id) = ? AND p.created_at >= ? AND p.created_at <= ?
         GROUP BY p.method");
     $stmt->execute([$locationId, $startTime, $endTime]);
     $result = ['cash' => 0.0, 'instapay' => 0.0, 'vodafone_cash' => 0.0];
@@ -3871,8 +3948,8 @@ function shift_debt_payments(int $locationId, string $startTime, string $endTime
 {
     $stmt = pdo()->prepare("SELECT p.method, COALESCE(SUM(p.amount), 0) AS total
         FROM payments p
-        JOIN invoices i ON i.id = p.invoice_id
-        WHERE i.location_id = ? 
+        LEFT JOIN invoices i ON i.id = p.invoice_id
+        WHERE COALESCE(p.location_id, i.location_id) = ? 
           AND p.payment_type = 'debt_payment'
           AND p.created_at >= ? AND p.created_at <= ?
         GROUP BY p.method");
@@ -4395,8 +4472,8 @@ function expected_cash_for(int $locationId): float
     $db = pdo();
     $lastClosure = get_last_shift_closure_time($locationId);
     
-    // Cash received from sales payments since last closure
-    $stmt1 = $db->prepare("SELECT COALESCE(SUM(p.amount), 0) FROM payments p JOIN invoices i ON i.id = p.invoice_id WHERE i.location_id = ? AND p.method = 'cash' AND p.created_at >= ?");
+    // Cash received from sales and debt payments since last closure
+    $stmt1 = $db->prepare("SELECT COALESCE(SUM(p.amount), 0) FROM payments p LEFT JOIN invoices i ON i.id = p.invoice_id WHERE COALESCE(p.location_id, i.location_id) = ? AND p.method = 'cash' AND p.created_at >= ?");
     $stmt1->execute([$locationId, $lastClosure]);
     $paymentsCash = (float)$stmt1->fetchColumn();
 
@@ -7392,12 +7469,13 @@ function sync_manager_auto_collections_dates(array $dates, ?int $locationId = nu
         $params[] = $locationId;
     }
 
-    $stmt = $db->prepare('SELECT DATE(p.created_at) AS pay_date, i.location_id, p.method, COALESCE(SUM(p.amount), 0) AS total
+    $stmt = $db->prepare('SELECT DATE(p.created_at) AS pay_date, COALESCE(p.location_id, i.location_id) AS location_id, p.method, COALESCE(SUM(p.amount), 0) AS total
                           FROM payments p
-                          JOIN invoices i ON i.id = p.invoice_id
+                          LEFT JOIN invoices i ON i.id = p.invoice_id
                           WHERE p.method IN ("instapay", "vodafone_cash")
-                            AND p.created_at >= ? AND p.created_at <= ?' . $locationWhere . '
-                          GROUP BY DATE(p.created_at), i.location_id, p.method');
+                            AND COALESCE(p.location_id, i.location_id) IS NOT NULL
+                            AND p.created_at >= ? AND p.created_at <= ?' . str_replace('i.location_id', 'COALESCE(p.location_id, i.location_id)', $locationWhere) . '
+                          GROUP BY DATE(p.created_at), COALESCE(p.location_id, i.location_id), p.method');
     $stmt->execute($params);
     $rows = $stmt->fetchAll();
     if (empty($rows)) {
@@ -7827,15 +7905,15 @@ function financial_ledger_rows(array $filters = []): array
         $allParams = array_merge($allParams, $params);
     };
 
-    $paymentSQL = 'SELECT p.created_at, i.location_id, l.name AS location_name, "in" AS direction, p.method, p.amount, "payment" AS source_type, p.id AS source_id, CONCAT("دفع فاتورة ", i.invoice_number) AS description, u.name AS user_name
+    $paymentSQL = 'SELECT p.created_at, COALESCE(p.location_id, i.location_id) AS location_id, COALESCE(l.name, "عام") AS location_name, "in" AS direction, p.method, p.amount, "payment" AS source_type, p.id AS source_id, COALESCE(CONCAT("دفع فاتورة ", i.invoice_number), "سداد دين عميل") AS description, u.name AS user_name
                   FROM payments p
                   JOIN users u ON u.id = p.created_by
-                  JOIN invoices i ON i.id = p.invoice_id
-                  JOIN locations l ON l.id = i.location_id
+                  LEFT JOIN invoices i ON i.id = p.invoice_id
+                  LEFT JOIN locations l ON l.id = COALESCE(p.location_id, i.location_id)
                   WHERE p.method IN ("cash", "instapay", "vodafone_cash")';
     $addLedgerQuery('payment', $paymentSQL, [
         'date' => 'p.created_at',
-        'location' => 'i.location_id',
+        'location' => 'COALESCE(p.location_id, i.location_id)',
         'method' => 'p.method',
     ]);
     

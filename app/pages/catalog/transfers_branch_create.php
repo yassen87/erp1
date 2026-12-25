@@ -24,12 +24,7 @@ $allProductsWithStock = all_products_with_stock($defaultFromId, null, false);
 $products = array_values(array_filter($allProductsWithStock, fn($p) => $p['type'] !== 'recipe'));
 $bottles = array_values(array_filter($products, fn($p) => $p['type'] === 'bottle'));
 $perfumes = array_values(array_filter($products, fn($p) => $p['type'] === 'perfume_gram'));
-$recipes = saved_recipes();
-$recipeComponentsMap = recipe_components_map(array_map(static fn ($r) => (int) $r['id'], $recipes));
-foreach ($recipes as &$rec) {
-    $rec['components'] = $recipeComponentsMap[(int)$rec['id']] ?? [];
-}
-unset($rec);
+$recipes = [];
 ?>
 <section class="page-head" style="margin-bottom: 20px;">
     <div>
@@ -346,11 +341,11 @@ unset($rec);
 
 <script>
 // ===== البيانات المحملة من الخادم =====
-let ALL_PRODUCTS = <?= json_encode($products) ?>;
-let ALL_BOTTLES = <?= json_encode($bottles) ?>;
-let ALL_PERFUMES = <?= json_encode($perfumes) ?>;
-let ALL_RECIPES = <?= json_encode($recipes) ?>;
-const EXISTING_ITEMS = <?= json_encode($items) ?>;
+let ALL_PRODUCTS = <?= json_encode($products, JSON_UNESCAPED_UNICODE) ?>;
+let ALL_BOTTLES = <?= json_encode($bottles, JSON_UNESCAPED_UNICODE) ?>;
+let ALL_PERFUMES = <?= json_encode($perfumes, JSON_UNESCAPED_UNICODE) ?>;
+let ALL_RECIPES = [];
+const EXISTING_ITEMS = <?= json_encode($items, JSON_UNESCAPED_UNICODE) ?>;
 
 // سلة البنود في التحويل
 let transferCart = [];

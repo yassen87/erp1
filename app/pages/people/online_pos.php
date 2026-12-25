@@ -48,9 +48,13 @@ $products = array_values(array_filter($allProductsWithStock, fn($p) => $p['type'
 $customers = all_customers();
 $bottles = array_values(array_filter($products, fn($p) => $p['type'] === 'bottle'));
 $perfumes = array_values(array_filter($products, fn($p) => $p['type'] === 'perfume_gram'));
-$recipes = saved_recipes();
+$recipes = [];
 $offers = active_offers_for_pos($posLocationId ?: null);
-$defaults = formula_defaults_rows();
+$defaults = array_map(static fn ($d) => [
+    'bottle_product_id'  => (int) ($d['bottle_product_id'] ?? 0),
+    'perfume_product_id' => (int) ($d['perfume_product_id'] ?? 0),
+    'default_grams'      => (float) ($d['default_grams'] ?? 0),
+], formula_defaults_rows());
 $governorates = egypt_governorates();
 $paymentDestinations = [
     'instapay' => payment_destination_label('instapay'),
@@ -60,10 +64,10 @@ $currentUser = current_user() ?? ($user ?? null);
 $allActiveUsers = pdo()->query("SELECT u.id, u.name, r.name AS role_name, r.code AS role_code FROM users u JOIN roles r ON r.id = u.role_id WHERE u.is_active = 1 ORDER BY u.name ASC")->fetchAll();
 ?>
 <script>
-    const formulaDefaults = <?= json_encode($defaults) ?>;
-    const paymentDestinations = <?= json_encode($paymentDestinations) ?>;
-    const ALL_OFFERS_OFFLINE = <?= json_encode($offers) ?>;
-    const ALL_SAVED_RECIPES = <?= json_encode($recipes) ?>;
+    const formulaDefaults = <?= json_encode($defaults, JSON_UNESCAPED_UNICODE) ?>;
+    const paymentDestinations = <?= json_encode($paymentDestinations, JSON_UNESCAPED_UNICODE) ?>;
+    const ALL_OFFERS_OFFLINE = <?= json_encode($offers, JSON_UNESCAPED_UNICODE) ?>;
+    const ALL_SAVED_RECIPES = <?= json_encode($recipes, JSON_UNESCAPED_UNICODE) ?>;
 
     // ===== Offline Data: all products + barcodes + customers =====
     const ALL_PRODUCTS_OFFLINE = <?= json_encode(array_map(fn($p) => [
@@ -79,7 +83,7 @@ $allActiveUsers = pdo()->query("SELECT u.id, u.name, r.name AS role_name, r.code
         'price_per_gram'   => isset($p['price_per_gram']) ? (float)$p['price_per_gram'] : null,
         'branch_stock'     => isset($p['branch_stock']) ? (float)$p['branch_stock'] : null,
         'stock_initialized'=> isset($p['stock_initialized']) ? (int)$p['stock_initialized'] : 0,
-    ], $allProductsWithStock)) ?>;
+    ], $allProductsWithStock), JSON_UNESCAPED_UNICODE) ?>;
 
     const ALL_CUSTOMERS_OFFLINE = <?= json_encode(array_map(fn($c) => [
         'id'    => (int)$c['id'],
@@ -89,7 +93,7 @@ $allActiveUsers = pdo()->query("SELECT u.id, u.name, r.name AS role_name, r.code
         'governorate' => $c['governorate'] ?? '',
         'city'        => $c['city'] ?? '',
         'address'     => $c['address'] ?? '',
-    ], $customers)) ?>;
+    ], $customers), JSON_UNESCAPED_UNICODE) ?>;
 
     const POS_LOCATION_ID = <?= (int)$posLocationId ?>;
     const POS_CSRF = "<?= e(csrf_token()) ?>";

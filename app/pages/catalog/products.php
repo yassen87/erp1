@@ -8,12 +8,18 @@ $filters = [
     'size_ml' => $_GET['size_ml'] ?? '',
     'barcode_status' => $_GET['barcode_status'] ?? '',
 ];
-$products = product_rows($filters);
+$perPage = 50;
+$totalProducts = product_rows_count($filters);
+$totalPages = max(1, (int) ceil($totalProducts / $perPage));
+$page = max(1, min($totalPages, (int) ($_GET['page'] ?? 1)));
+$products = product_rows($filters + ['limit' => $perPage, 'offset' => ($page - 1) * $perPage]);
 $typeLabels = product_type_labels();
 $familyLabels = perfume_family_labels();
 $qualityLabels = quality_grade_labels();
+$canEdit = has_permission('products_edit');
 $canDelete = has_permission('products_delete');
-$returnQuery = http_build_query(array_filter($filters, static fn ($v) => $v !== ''));
+$baseFilterParams = array_filter($filters, static fn ($v) => $v !== '');
+$returnQuery = http_build_query($baseFilterParams + ($page > 1 ? ['page' => $page] : []));
 ?>
 <section class="page-head">
     <div>
@@ -57,6 +63,11 @@ $returnQuery = http_build_query(array_filter($filters, static fn ($v) => $v !== 
 
 <div class="panel product-list-panel">
     <?php if ($canDelete && $products): ?>
+        <form id="single-delete-product-form" method="post" action="index.php?r=products" style="display: none;">
+            <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="id" id="single-delete-product-id" value="">
+        </form>
         <form id="bulk-delete-products-form" method="post" action="index.php?r=products" style="display: none;">
             <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
             <input type="hidden" name="action" value="bulk_delete">
@@ -75,7 +86,7 @@ $returnQuery = http_build_query(array_filter($filters, static fn ($v) => $v !== 
         </div>
     <?php endif; ?>
 
-    <table>
+    <table data-no-pagination>
         <thead>
             <tr>
                 <?php if ($canDelete): ?>
@@ -116,8 +127,8 @@ $returnQuery = http_build_query(array_filter($filters, static fn ($v) => $v !== 
                     <td><?= e(qty($p['min_stock'] ?? 0)) ?></td>
                     <td><code><?= e($p['barcode'] ?: '-') ?></code></td>
                     <td class="actions">
-                        <?php if (has_permission('products_edit')): ?><a class="btn small" href="index.php?r=product_edit&id=<?= e($p['id']) ?>">تعديل</a><?php endif; ?>
-                        <?php if ($canDelete): ?><form method="post" class="inline" onsubmit="return confirm('هل أنت متأكد من حذف هذا المنتج؟')"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= e($p['id']) ?>"><button class="btn small danger">حذف</button></form><?php endif; ?>
+                        <?php if ($canEdit): ?><a class="btn small" href="index.php?r=product_edit&id=<?= e($p['id']) ?>">تعديل</a><?php endif; ?>
+                        <?php if ($canDelete): ?><button type="button" class="btn small danger" onclick="deleteSingleProduct(<?= (int)$p['id'] ?>)">حذف</button><?php endif; ?>
                         <a class="btn small primary" href="index.php?r=print_barcode&id=<?= e($p['id']) ?>">طباعة</a>
                     </td>
                 </tr>
@@ -125,10 +136,41 @@ $returnQuery = http_build_query(array_filter($filters, static fn ($v) => $v !== 
         <?php endif; ?>
         </tbody>
     </table>
+
+    <?php if ($totalPages > 1): ?>
+        <?php
+        $buildPageUrl = static function (int $target) use ($baseFilterParams): string {
+            $params = ['r' => 'products'] + $baseFilterParams + ['page' => $target];
+            return 'index.php?' . http_build_query($params);
+        };
+        ?>
+        <div class="toolbar" style="justify-content: space-between; margin-top: 12px; padding: 10px 14px;">
+            <span class="badge">صفحة <?= e($page) ?> من <?= e($totalPages) ?> — الإجمالي <?= e($totalProducts) ?> صنف</span>
+            <div class="actions" style="display: flex; gap: 6px; align-items: center;">
+                <?php if ($page > 1): ?>
+                    <a class="btn small" href="<?= e($buildPageUrl(1)) ?>">&laquo;</a>
+                    <a class="btn small" href="<?= e($buildPageUrl($page - 1)) ?>">السابق</a>
+                <?php endif; ?>
+                <?php if ($page < $totalPages): ?>
+                    <a class="btn small" href="<?= e($buildPageUrl($page + 1)) ?>">التالي</a>
+                    <a class="btn small" href="<?= e($buildPageUrl($totalPages)) ?>">&raquo;</a>
+                <?php endif; ?>
+            </div>
+        </div>
+    <?php endif; ?>
 </div>
 
 <?php if ($canDelete && $products): ?>
 <script>
+function deleteSingleProduct(productId) {
+    if (!confirm('هل أنت متأكد من حذف هذا المنتج؟')) return;
+    const idInp = document.getElementById('single-delete-product-id');
+    const form = document.getElementById('single-delete-product-form');
+    if (idInp && form) {
+        idInp.value = String(productId);
+        form.submit();
+    }
+}
 (function () {
     const selectAllCb = document.getElementById('select-all-products');
     const toggleBtn = document.getElementById('toggle-all-products-btn');

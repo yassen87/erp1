@@ -1304,10 +1304,7 @@ function handle_post(string $route, array $user): void
         redirect('returns');
     }
 
-    if ($route === 'waste' && has_permission('inventory_view')) {
-        if (!has_permission('inventory_adjust')) {
-            throw new RuntimeException('غير مصرح لك بتسجيل هالك.');
-        }
+    if ($route === 'waste' && (has_permission('waste') || has_permission('inventory_adjust'))) {
         $locationId = (int) post_string('location_id');
         require_location_access($locationId);
         require_location_type($locationId, ['warehouse', 'branch'], 'الأونلاين ليس مخزناً ولا يمكن تسجيل هالك عليه.');
@@ -1327,7 +1324,8 @@ function handle_post(string $route, array $user): void
             if (!has_permission('customers_pay_debt')) {
                 throw new RuntimeException('غير مصرح لك بتسجيل سداد الديون.');
             }
-            add_customer_payment((int) post_string('debt_id'), post_float('amount'), post_string('method', 'cash'), (int) $user['id']);
+            $payLocationId = (int) post_string('location_id') ?: null;
+            add_customer_payment((int) post_string('debt_id'), post_float('amount'), post_string('method', 'cash'), (int) $user['id'], $payLocationId);
             flash('تم تسجيل دفعة الدين بنجاح.');
         } elseif ($action === 'add_direct_debt') {
             $customerId = (int) post_string('customer_id');
@@ -1361,7 +1359,8 @@ function handle_post(string $route, array $user): void
             if (!has_permission('customers_pay_debt')) {
                 throw new RuntimeException('غير مصرح لك بتسجيل سداد الديون.');
             }
-            add_customer_payment((int) post_string('debt_id'), post_float('amount'), post_string('method', 'cash'), (int) $user['id']);
+            $payLocationId = (int) post_string('location_id') ?: null;
+            add_customer_payment((int) post_string('debt_id'), post_float('amount'), post_string('method', 'cash'), (int) $user['id'], $payLocationId);
             flash('تم تسجيل دفعة الدين.');
         } elseif (post_string('action') === 'add_direct_debt') {
             $customerId = (int) post_string('customer_id');

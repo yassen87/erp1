@@ -13,6 +13,13 @@ $route = route();
 if (!in_array($route, ['api_sync_ping', 'api_latest_update'], true)) {
     $sessionLifetime = 86400; // 24 hours
     if (session_status() === PHP_SESSION_NONE) {
+        $sessionDir = __DIR__ . '/storage/sessions';
+        if (!is_dir($sessionDir)) {
+            @mkdir($sessionDir, 0775, true);
+        }
+        if (is_dir($sessionDir) && is_writable($sessionDir)) {
+            session_save_path($sessionDir);
+        }
         @ini_set('session.gc_maxlifetime', (string) $sessionLifetime);
         @ini_set('session.cookie_lifetime', (string) $sessionLifetime);
         session_set_cookie_params([

@@ -246,6 +246,16 @@ $saveFormAction = 'index.php?r=customers_debts' . ($saveQueryParams ? '&' . http
                                 <input type="hidden" name="debt_id" value="<?= e($d['id']) ?>">
                                 <input name="amount" type="number" step="1" min="1" max="<?= e($d['remaining_amount']) ?>" placeholder="مبلغ">
                                 <select name="method"><option value="cash">كاش</option><option value="instapay">انستا</option><option value="vodafone_cash">فودافون</option></select>
+                                <?php if ($userLocationId === null): ?>
+                                    <select name="location_id" title="فرع الشيفت المستلم" style="max-width: 120px;">
+                                        <?php foreach ($locations as $l): ?>
+                                            <?php if (($l['type'] ?? '') === 'online') continue; ?>
+                                            <option value="<?= e($l['id']) ?>" <?= (int)($d['location_id'] ?? 0) === (int)$l['id'] ? 'selected' : '' ?>><?= e($l['name']) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                <?php else: ?>
+                                    <input type="hidden" name="location_id" value="<?= e($userLocationId) ?>">
+                                <?php endif; ?>
                                 <button class="btn small">تسديد</button>
                             </form>
                         <?php else: ?>
@@ -577,7 +587,12 @@ document.addEventListener('DOMContentLoaded', updateDebtWaLiveStats);
 
 function openDirectDebtModal() {
     const modal = document.getElementById('direct-debt-modal');
-    if (modal) modal.style.display = 'flex';
+    if (modal) {
+        if (modal.parentNode !== document.body) {
+            document.body.appendChild(modal);
+        }
+        modal.style.display = 'flex';
+    }
 }
 function closeDirectDebtModal() {
     const modal = document.getElementById('direct-debt-modal');
