@@ -752,7 +752,7 @@ function handle_ajax_requests(string $route): void
 
     if ($route === 'transfer_branch_products') {
         require_login();
-        if (!has_permission('transfers')) {
+        if (!has_permission('transfers') && !has_permission('transfers_branch') && !has_permission('transfers_supply')) {
             http_response_code(403);
             header('Content-Type: application/json; charset=utf-8');
             echo json_encode(['success' => false, 'message' => 'غير مصرح لك بإدارة التحويلات.']);
@@ -1220,7 +1220,7 @@ function handle_post(string $route, array $user): void
         redirect('inventory');
     }
 
-    if ($route === 'transfers_supply' && has_permission('transfers')) {
+    if ($route === 'transfers_supply' && (has_permission('transfers_supply') || has_permission('transfers'))) {
         if (post_string('action') === 'receive') {
             receive_transfer((int) post_string('transfer_id'), (int) $user['id'], ['warehouse'], ['branch']);
             flash('تم استلام التوريد وإضافة الكمية للفرع المستلم.');
@@ -1237,7 +1237,7 @@ function handle_post(string $route, array $user): void
         redirect('transfers_supply');
     }
 
-    if ($route === 'transfers_branch' && has_permission('transfers')) {
+    if ($route === 'transfers_branch' && (has_permission('transfers_branch') || has_permission('transfers'))) {
         if (post_string('action') === 'receive') {
             receive_transfer((int) post_string('transfer_id'), (int) $user['id'], ['branch'], ['branch']);
             flash('تم استلام التحويل وإضافة الكمية للفرع المستلم.');
