@@ -711,6 +711,7 @@ function branch_treasury_balances(?int $locationId = null): array
     };
 
     $locationWhere = $locationId !== null ? ' AND COALESCE(p.location_id, i.location_id) = ?' : '';
+    $invoiceLocationWhere = $locationId !== null ? ' AND i.location_id = ?' : '';
     $locationParams = $locationId !== null ? [$locationId] : [];
 
     $stmt = $db->prepare('SELECT p.method, COALESCE(SUM(p.amount), 0) AS total
@@ -747,7 +748,7 @@ function branch_treasury_balances(?int $locationId = null): array
     $stmt = $db->prepare('SELECT r.refund_method AS method, COALESCE(SUM(r.amount), 0) AS total
                           FROM return_invoices r
                           JOIN invoices i ON i.id = r.original_invoice_id
-                          WHERE r.refund_method IN ("cash", "instapay", "vodafone_cash")' . $locationWhere . '
+                          WHERE r.refund_method IN ("cash", "instapay", "vodafone_cash")' . $invoiceLocationWhere . '
                           GROUP BY r.refund_method');
     $stmt->execute($locationParams);
     foreach ($stmt->fetchAll() as $row) {
@@ -761,7 +762,7 @@ function branch_treasury_balances(?int $locationId = null): array
                           FROM return_invoices r
                           JOIN invoices i ON i.id = r.original_invoice_id
                           WHERE r.refund_method IN ("instapay", "vodafone_cash")
-                            AND DATE(r.created_at) = CURDATE()' . $locationWhere . '
+                            AND DATE(r.created_at) = CURDATE()' . $invoiceLocationWhere . '
                           GROUP BY r.refund_method');
     $stmt->execute($locationParams);
     foreach ($stmt->fetchAll() as $row) {
