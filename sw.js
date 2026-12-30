@@ -1,7 +1,9 @@
 // Service Worker for Hamza for Perfumes POS - Offline Support
-const CACHE_NAME = 'hamza-pos-v3';
+const CACHE_NAME = 'hamza-pos-v4';
 const STATIC_ASSETS = [
     'assets/logo.png',
+    'assets/style.css',
+    'assets/app.js',
     'manifest.json'
 ];
 

@@ -6391,7 +6391,7 @@ function recent_invoices(int $limit = 50, ?int $locationId = null): array
 function search_invoices(array $filters): array
 {
     $db = pdo();
-    $sql = 'SELECT i.*, l.name AS location_name, u.name AS user_name, c.name AS customer_name 
+    $sql = 'SELECT i.*, l.name AS location_name, u.name AS user_name, c.name AS customer_name, c.phone AS customer_phone 
             FROM invoices i 
             JOIN locations l ON l.id = i.location_id 
             JOIN users u ON u.id = i.user_id 
@@ -6423,6 +6423,11 @@ function search_invoices(array $filters): array
         $params[] = (int) $filters['customer_id'];
     }
 
+    if (isset($filters['min_total']) && $filters['min_total'] !== '' && is_numeric($filters['min_total'])) {
+        $sql .= ' AND i.total > ?';
+        $params[] = (float) $filters['min_total'];
+    }
+
     if (!empty($filters['start_date'])) {
         $sql .= ' AND i.created_at >= ?';
         $params[] = $filters['start_date'] . ' 00:00:00';
@@ -6441,10 +6446,125 @@ function search_invoices(array $filters): array
         $params[] = $q;
     }
 
-    $sql .= ' ORDER BY i.created_at DESC, i.id DESC LIMIT 200';
+    $sql .= ' ORDER BY i.created_at DESC, i.id DESC';
+    if (empty($filters['no_limit'])) {
+        $sql .= ' LIMIT 200';
+    }
     $stmt = $db->prepare($sql);
     $stmt->execute($params);
     return $stmt->fetchAll();
+}
+
+function output_invoices_excel(array $rows): never
+{
+    $exportRows = [];
+    foreach ($rows as $r) {
+        $exportRows[] = [
+            'رقم الفاتورة' => (string) $r['invoice_number'],
+            'الحالة'       => (string) $r['status'],
+            'الفرع'        => (string) $r['location_name'],
+            'الموظف'       => (string) $r['user_name'],
+            'العميل'       => (string) ($r['customer_name'] ?: 'زبون عابر'),
+            'هاتف العميل'  => (string) ($r['customer_phone'] ?: '-'),
+            'الإجمالي'     => number_format((float) $r['total'], 2, '.', ''),
+            'المدفوع'      => number_format((float) ($r['paid_total'] ?? 0), 2, '.', ''),
+            'المتبقي'      => number_format((float) $r['due_total'], 2, '.', ''),
+            'ملاحظات'      => (string) ($r['notes'] ?: '-'),
+            'التاريخ'      => (string) $r['created_at'],
+        ];
+    }
+    output_csv('invoices_' . date('Ymd_His') . '.csv', $exportRows);
+}
+
+function output_invoices_pdf_view(array $rows, array $filters): never
+{
+    $totalSum = 0.0;
+    $paidSum = 0.0;
+    $dueSum = 0.0;
+    foreach ($rows as $r) {
+        $totalSum += (float) $r['total'];
+        $paidSum += (float) ($r['paid_total'] ?? 0);
+        $dueSum += (float) $r['due_total'];
+    }
+    header('Content-Type: text/html; charset=utf-8');
+    ?>
+    <!doctype html>
+    <html lang="ar" dir="rtl">
+    <head>
+        <meta charset="utf-8">
+        <title>تقرير الفواتير والمبيعات</title>
+        <style>
+            body { font-family: 'Cairo', Tahoma, Arial, sans-serif; margin: 20px; color: #111827; font-size: 12px; }
+            h2 { margin: 0 0 6px; color: #7c5810; }
+            .meta { color: #4b5563; margin-bottom: 14px; font-size: 11.5px; display: flex; gap: 14px; flex-wrap: wrap; }
+            .summary { display: flex; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+            .box { border: 1px solid #d1d5db; border-radius: 8px; padding: 8px 14px; background: #f9fafb; }
+            table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+            th, td { border: 1px solid #d1d5db; padding: 6px 8px; text-align: right; }
+            th { background: #f3f4f6; font-weight: 700; }
+            .no-print { margin-bottom: 12px; }
+            @media print { .no-print { display: none; } body { margin: 8px; } }
+        </style>
+    </head>
+    <body>
+        <div class="no-print">
+            <button onclick="window.print()" style="padding:8px 16px; cursor:pointer;">🖨️ طباعة / حفظ PDF</button>
+        </div>
+        <h2><?= e(APP_NAME) ?> — تقرير الفواتير وسجل المبيعات</h2>
+        <div class="meta">
+            <span>تاريخ الاستخراج: <?= e(date('Y-m-d H:i')) ?></span>
+            <?php if (!empty($filters['start_date']) || !empty($filters['end_date'])): ?>
+                <span>الفترة: <?= e($filters['start_date'] ?: 'البداية') ?> إلى <?= e($filters['end_date'] ?: 'الآن') ?></span>
+            <?php endif; ?>
+            <?php if (isset($filters['min_total']) && $filters['min_total'] !== ''): ?>
+                <span>المبلغ أكبر من: <?= e($filters['min_total']) ?> ج.م</span>
+            <?php endif; ?>
+        </div>
+        <div class="summary">
+            <div class="box">عدد الفواتير: <strong><?= count($rows) ?></strong></div>
+            <div class="box">إجمالي المبيعات: <strong><?= number_format($totalSum, 2) ?> ج.م</strong></div>
+            <div class="box">إجمالي المدفوع: <strong><?= number_format($paidSum, 2) ?> ج.م</strong></div>
+            <div class="box">إجمالي المتبقي: <strong><?= number_format($dueSum, 2) ?> ج.م</strong></div>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>رقم الفاتورة</th>
+                    <th>الفرع</th>
+                    <th>الموظف</th>
+                    <th>العميل</th>
+                    <th>الهاتف</th>
+                    <th>الإجمالي</th>
+                    <th>المتبقي</th>
+                    <th>التاريخ</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php if (empty($rows)): ?>
+                    <tr><td colspan="9" style="text-align:center;">لا توجد فواتير مطابقة للفلاتر.</td></tr>
+                <?php else: ?>
+                    <?php foreach ($rows as $idx => $r): ?>
+                        <tr>
+                            <td><?= $idx + 1 ?></td>
+                            <td><strong><?= e($r['invoice_number']) ?></strong></td>
+                            <td><?= e($r['location_name']) ?></td>
+                            <td><?= e($r['user_name']) ?></td>
+                            <td><?= e($r['customer_name'] ?: 'زبون عابر') ?></td>
+                            <td><?= e($r['customer_phone'] ?: '-') ?></td>
+                            <td><?= number_format((float) $r['total'], 2) ?></td>
+                            <td><?= number_format((float) $r['due_total'], 2) ?></td>
+                            <td><?= e(date('Y-m-d H:i', strtotime((string) $r['created_at']))) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </tbody>
+        </table>
+        <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 250); });</script>
+    </body>
+    </html>
+    <?php
+    exit;
 }
 
 function find_invoice(int $id): ?array

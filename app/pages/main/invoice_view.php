@@ -388,10 +388,10 @@ function triggerPrint() {
     if (window.self !== window.top) {
         window.focus();
     }
-    setTimeout(function() { window.print(); }, 150);
+    setTimeout(function() { window.print(); }, 30);
 }
 document.addEventListener('DOMContentLoaded', function() {
-    setTimeout(triggerPrint, 500); // 500ms max wait
+    setTimeout(triggerPrint, 30);
 });
 window.addEventListener('load', triggerPrint); // Or whenever resources are ready
 <?php endif; ?>

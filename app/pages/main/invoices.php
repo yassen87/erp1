@@ -15,6 +15,7 @@ $location_id    = trim((string) ($_GET['location_id']    ?? ''));
 $user_id        = trim((string) ($_GET['user_id']        ?? ''));
 $customer_id    = trim((string) ($_GET['customer_id']    ?? ''));
 $payment_method = trim((string) ($_GET['payment_method'] ?? ''));
+$min_total      = trim((string) ($_GET['min_total']      ?? ''));
 // Default to today if no date is provided (first load) — empty string = no filter on explicit reset
 $start_date = isset($_GET['start_date']) ? trim((string) $_GET['start_date']) : $today;
 $end_date   = isset($_GET['end_date'])   ? trim((string) $_GET['end_date'])   : $today;
@@ -29,6 +30,7 @@ $invoices = search_invoices([
     'user_id'        => $user_id,
     'customer_id'    => $customer_id,
     'payment_method' => $payment_method,
+    'min_total'      => $min_total,
     'start_date'     => $start_date,
     'end_date'       => $end_date,
 ]);
@@ -51,6 +53,7 @@ foreach ([
     'user_id'        => $user_id,
     'customer_id'    => $customer_id,
     'payment_method' => $payment_method,
+    'min_total'      => $min_total,
 ] as $k => $v) {
     if ($v !== '') {
         $returnParams[$k] = $v;
@@ -137,10 +140,15 @@ $returnQuery = http_build_query($returnParams);
         <input type="date" name="end_date" id="inv-end" value="<?= e($end_date) ?>">
     </label>
 
+    <!-- Min Amount -->
+    <label>المبلغ أكبر من (ج.م)
+        <input type="number" step="any" min="0" name="min_total" id="inv-min-total" value="<?= e($min_total) ?>" placeholder="مثال: 500">
+    </label>
+
     <!-- Actions -->
     <div style="display: flex; gap: 6px; align-items: end;">
         <button class="btn primary" style="flex: 1;"><?= e(__('تصفية')) ?></button>
-        <a class="btn" href="index.php?r=invoices" style="text-align: center; flex: 1;"><?= e(__('إعادة ضبط')) ?></a>
+        <a class="btn" href="index.php?r=invoices&start_date=&end_date=" style="text-align: center; flex: 1;"><?= e(__('إعادة ضبط')) ?></a>
     </div>
 </form>
 
@@ -163,10 +171,27 @@ $returnQuery = http_build_query($returnParams);
 </style>
 
 <div class="panel" style="margin-top: 0;">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
         <strong style="font-size: 13px; color: var(--muted);">
             <?= e(__('إجمالي النتائج')) ?>: <span style="color: var(--ink);"><?= count($invoices) ?></span>
         </strong>
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+            <a class="btn small" href="index.php?r=invoices&<?= e($returnQuery) ?>&export=excel" style="background:#16a34a; color:#fff; border:none;">📥 تصدير Excel</a>
+            <a class="btn small" href="index.php?r=invoices&<?= e($returnQuery) ?>&export=pdf" target="_blank" style="background:#dc2626; color:#fff; border:none;">📄 تصدير PDF</a>
+            <?php if ($invoices): ?>
+                <button type="button" class="btn small primary" id="btn-draw-random-invoice" onclick="drawRandomInvoice()">🎲 سحب عشوائي على فاتورة (<span id="draw-remaining-count"><?= count($invoices) ?></span>)</button>
+                <button type="button" class="btn small" id="btn-reset-draw" onclick="resetInvoiceDraw()" style="display:none;">🔄 إعادة السحب</button>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <div id="invoice-draw-result" style="display:none; margin-bottom:14px; padding:16px; border-radius:12px; border:2px solid var(--primary, #b98418); background:linear-gradient(135deg, rgba(185,132,24,0.10), transparent);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <strong style="font-size:16px; color:var(--primary-dark, #7c5810);">🏆 الفاتورة الفائزة في السحب العشوائي</strong>
+            <span class="badge" id="draw-round-badge"></span>
+        </div>
+        <div id="draw-winner-card" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; font-size:13.5px;"></div>
+        <div id="draw-history-wrap" style="margin-top:10px; padding-top:8px; border-top:1px dashed var(--line); font-size:12px; color:var(--muted);"></div>
     </div>
 
     <?php if ($canDelete && $invoices): ?>
@@ -375,3 +400,114 @@ document.addEventListener('DOMContentLoaded', () => {
 })();
 </script>
 <?php endif; ?>
+
+<script>
+const DRAW_INVOICES = <?= json_encode(array_values(array_map(static fn ($inv) => [
+    'id'             => (int) $inv['id'],
+    'invoice_number' => (string) $inv['invoice_number'],
+    'customer_name'  => (string) ($inv['customer_name'] ?: 'زبون عابر'),
+    'customer_phone' => (string) ($inv['customer_phone'] ?: ''),
+    'total'          => number_format((float) $inv['total'], 2),
+    'location_name'  => (string) $inv['location_name'],
+    'user_name'      => (string) $inv['user_name'],
+    'created_at'     => format_datetime($inv['created_at']),
+], $invoices)), JSON_UNESCAPED_UNICODE) ?>;
+
+const DRAW_STORAGE_KEY = 'erp_inv_draw_' + <?= json_encode(md5($returnQuery)) ?>;
+let drawnIds = new Set();
+let drawHistory = [];
+
+try {
+    const saved = sessionStorage.getItem(DRAW_STORAGE_KEY);
+    if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.ids)) drawnIds = new Set(parsed.ids);
+        if (Array.isArray(parsed.history)) drawHistory = parsed.history;
+    }
+} catch (e) {}
+
+function escDraw(s) {
+    return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function saveDrawState() {
+    try {
+        sessionStorage.setItem(DRAW_STORAGE_KEY, JSON.stringify({
+            ids: Array.from(drawnIds),
+            history: drawHistory
+        }));
+    } catch (e) {}
+}
+
+function updateDrawUI() {
+    const remEl = document.getElementById('draw-remaining-count');
+    const resetBtn = document.getElementById('btn-reset-draw');
+    const drawBtn = document.getElementById('btn-draw-random-invoice');
+    const remaining = DRAW_INVOICES.filter(i => !drawnIds.has(i.id)).length;
+    if (remEl) remEl.textContent = String(remaining);
+    if (resetBtn) resetBtn.style.display = drawnIds.size > 0 ? 'inline-flex' : 'none';
+    if (drawBtn) drawBtn.disabled = remaining === 0;
+}
+
+function renderDrawWinner(winner) {
+    const box = document.getElementById('invoice-draw-result');
+    const card = document.getElementById('draw-winner-card');
+    const badge = document.getElementById('draw-round-badge');
+    const hist = document.getElementById('draw-history-wrap');
+    if (!box || !card) return;
+
+    box.style.display = 'block';
+    if (badge) badge.textContent = `السحب رقم ${drawHistory.length} من ${DRAW_INVOICES.length}`;
+
+    const phoneHtml = winner.customer_phone
+        ? `<a href="tel:${escDraw(winner.customer_phone)}" style="color:var(--primary); font-weight:700;">${escDraw(winner.customer_phone)}</a>`
+        : '<span class="muted">غير مسجل</span>';
+
+    card.innerHTML = `
+        <div><span class="muted">رقم الفاتورة:</span><br><a href="index.php?r=invoice_view&id=${winner.id}" target="_blank" style="font-weight:800; font-size:15px; color:var(--primary);">#${escDraw(winner.invoice_number)}</a></div>
+        <div><span class="muted">اسم العميل:</span><br><strong>${escDraw(winner.customer_name)}</strong></div>
+        <div><span class="muted">هاتف العميل:</span><br>${phoneHtml}</div>
+        <div><span class="muted">قيمة الفاتورة:</span><br><strong style="color:var(--success);">${escDraw(winner.total)} ج.م</strong></div>
+        <div><span class="muted">الفرع / الموظف:</span><br>${escDraw(winner.location_name)} (${escDraw(winner.user_name)})</div>
+        <div><span class="muted">التاريخ:</span><br>${escDraw(winner.created_at)}</div>
+    `;
+
+    if (hist && drawHistory.length > 0) {
+        hist.innerHTML = '<strong>الفواتير المسحوبة (بدون تكرار):</strong> ' + drawHistory.map((h, idx) =>
+            `<span class="badge" style="margin:2px;">#${idx + 1}: ${escDraw(h.invoice_number)} (${escDraw(h.customer_name)})</span>`
+        ).join(' ');
+    }
+}
+
+window.drawRandomInvoice = function () {
+    const pool = DRAW_INVOICES.filter(i => !drawnIds.has(i.id));
+    if (pool.length === 0) {
+        alert('تم السحب على جميع الفواتير المطابقة! اضغط "إعادة السحب" للبدء من جديد.');
+        return;
+    }
+    const buf = new Uint32Array(1);
+    window.crypto.getRandomValues(buf);
+    const winner = pool[buf[0] % pool.length];
+    drawnIds.add(winner.id);
+    drawHistory.push(winner);
+    saveDrawState();
+    updateDrawUI();
+    renderDrawWinner(winner);
+};
+
+window.resetInvoiceDraw = function () {
+    drawnIds.clear();
+    drawHistory = [];
+    saveDrawState();
+    updateDrawUI();
+    const box = document.getElementById('invoice-draw-result');
+    if (box) box.style.display = 'none';
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    updateDrawUI();
+    if (drawHistory.length > 0) {
+        renderDrawWinner(drawHistory[drawHistory.length - 1]);
+    }
+});
+</script>

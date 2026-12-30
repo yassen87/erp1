@@ -962,6 +962,34 @@ function handle_ajax_requests(string $route): void
 
 function handle_download(string $route): void
 {
+    if ($route === 'invoices' && !empty($_GET['export'])) {
+        require_login();
+        if (!has_permission('invoices')) {
+            http_response_code(403);
+            exit('غير مصرح');
+        }
+        if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
+        $today = date('Y-m-d');
+        $filters = [
+            'q'              => trim((string) ($_GET['q'] ?? '')),
+            'location_id'    => trim((string) ($_GET['location_id'] ?? '')),
+            'user_id'        => trim((string) ($_GET['user_id'] ?? '')),
+            'customer_id'    => trim((string) ($_GET['customer_id'] ?? '')),
+            'payment_method' => trim((string) ($_GET['payment_method'] ?? '')),
+            'min_total'      => trim((string) ($_GET['min_total'] ?? '')),
+            'start_date'     => isset($_GET['start_date']) ? trim((string) $_GET['start_date']) : $today,
+            'end_date'       => isset($_GET['end_date']) ? trim((string) $_GET['end_date']) : $today,
+            'no_limit'       => true,
+        ];
+        $rows = search_invoices($filters);
+        $exportType = (string) $_GET['export'];
+        if ($exportType === 'excel') {
+            output_invoices_excel($rows);
+        } elseif ($exportType === 'pdf') {
+            output_invoices_pdf_view($rows, $filters);
+        }
+    }
+
     if ($route === 'reports' && !empty($_GET['export'])) {
         require_login();
         $exportType = (string) $_GET['export'];
@@ -1567,9 +1595,15 @@ function handle_post(string $route, array $user): void
 
     if ($route === 'pos' && has_permission('pos')) {
         $invoiceId = create_invoice($_POST, $user);
-        // إرسال الفاتورة في الخلفية بعد الرد حتى لا ينتظر الكاشير
+        // إرسال الفاتورة في الخلفية بعد إغلاق الاتصال مع المتصفح فوراً حتى لا تتأخر الطباعة
         register_shutdown_function(static function () use ($invoiceId): void {
-            if (function_exists('fastcgi_finish_request')) { @fastcgi_finish_request(); }
+            if (function_exists('fastcgi_finish_request')) {
+                @fastcgi_finish_request();
+            } else {
+                @ignore_user_abort(true);
+                while (ob_get_level() > 0) { @ob_end_flush(); }
+                @flush();
+            }
             try { send_invoice_whatsapp($invoiceId); } catch (Throwable $waErr) {}
             try { maybe_auto_send_invoice_debt_whatsapp($invoiceId); } catch (Throwable $waDebtErr) {}
         });
@@ -1578,8 +1612,10 @@ function handle_post(string $route, array $user): void
             schedule_invoice_satisfaction_survey($invoiceId);
         } catch (Throwable $surveyErr) {}
         flash('تم إنشاء الفاتورة رقم #' . $invoiceId . ' وخصم المخزون.');
-        // Redirect back to POS and request the client to open the printable invoice in a new window
-        // also instruct client to clear the POS cart
+        if (!function_exists('fastcgi_finish_request') && !headers_sent()) {
+            header('Connection: close');
+            header('Content-Length: 0');
+        }
         redirect('pos&print_invoice=' . $invoiceId . '&clear_cart=1');
     }
 
@@ -1589,7 +1625,13 @@ function handle_post(string $route, array $user): void
         save_invoice_shipping($invoiceId, $_POST, $customerId);
 
         register_shutdown_function(static function () use ($invoiceId): void {
-            if (function_exists('fastcgi_finish_request')) { @fastcgi_finish_request(); }
+            if (function_exists('fastcgi_finish_request')) {
+                @fastcgi_finish_request();
+            } else {
+                @ignore_user_abort(true);
+                while (ob_get_level() > 0) { @ob_end_flush(); }
+                @flush();
+            }
             try { send_invoice_whatsapp($invoiceId); } catch (Throwable $waErr) {}
             try { maybe_auto_send_invoice_debt_whatsapp($invoiceId); } catch (Throwable $waDebtErr) {}
         });
@@ -1598,6 +1640,10 @@ function handle_post(string $route, array $user): void
         } catch (Throwable $surveyErr) {}
 
         flash('تم تسجيل أوردر الشحن وفاتورة رقم #' . $invoiceId . ' بنجاح وبوليصة الشحن جاهزة للطباعة.');
+        if (!function_exists('fastcgi_finish_request') && !headers_sent()) {
+            header('Connection: close');
+            header('Content-Length: 0');
+        }
         redirect('online_pos&print_waybill=' . $invoiceId . '&clear_cart=1');
     }
 

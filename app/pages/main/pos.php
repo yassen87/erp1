@@ -4995,8 +4995,8 @@ function removeFromOfflineQueue(localId) {
 // 3. OFFLINE PRINT — same look as online receipt
 // ================================================================
 function printOfflineReceipt(invoiceData, localId) {
-    const APP_NAME   = 'حمزة للعطور';
-    const LOGO_URL   = window.location.origin + '/test/assets/logo.png';
+    const APP_NAME   = <?= json_encode(APP_NAME, JSON_UNESCAPED_UNICODE) ?>;
+    const LOGO_URL   = window.location.origin + <?= json_encode(APP_BASE . '/assets/logo.png') ?>;
     const now        = new Date();
     const dateStr    = now.toLocaleDateString('ar-EG', { day:'2-digit', month:'2-digit', year:'numeric' })
                      + ' ' + now.toLocaleTimeString('ar-EG', { hour:'2-digit', minute:'2-digit' });

@@ -9,7 +9,7 @@ class SyncEngine {
         this.isSyncing = false;
         this.listeners = [];
         this.timer = null;
-        this.serverUrl = 'https://erp1.hamzaforperfumes.com'; // Default production VPS ERP
+        this.serverUrl = 'https://erp1.hamzaforperfumes.com'; // Local XAMPP default; production URL can be set in settings
     }
 
     async init() {
